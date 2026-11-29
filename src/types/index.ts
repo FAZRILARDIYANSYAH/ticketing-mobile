@@ -1,0 +1,173 @@
+// ==========================================
+// USER & AUTH TYPES
+// ==========================================
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  phone?: string | null;
+  role: 'user' | 'admin' | 'petugas';
+  created_at?: string;
+}
+
+export interface AuthResponse {
+  success: boolean;
+  message?: string;
+  token?: string;
+  user?: User;
+}
+
+// ==========================================
+// EVENT & ARTIST TYPES
+// ==========================================
+export interface Event {
+  id: string;
+  organizer_id?: string;
+  name: string;
+  description?: string;
+  poster?: string;
+  city?: string;
+  venue?: string;
+  capacity?: number;
+  event_date: string;
+  event_time?: string;
+  genre?: string;
+  status: 'draft' | 'published' | 'finished' | 'cancelled';
+  organizer_name?: string;
+  company_name?: string;
+  min_price?: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface Artist {
+  id: string;
+  name: string;
+  photo?: string;
+  image_url?: string;
+  genre?: string;
+  role?: string;
+}
+
+export interface Banner {
+  id: number | string;
+  title: string;
+  image: string;
+  is_active: boolean;
+  link_url?: string;
+}
+
+// ==========================================
+// TICKET CATEGORY & SELECTION TYPES
+// ==========================================
+export interface TicketCategory {
+  id: string;
+  event_id: string;
+  name: string;
+  price: number | string;
+  stock: number;
+  max_per_transaction?: number;
+  description?: string;
+  tickets_per_package?: number; // Nilai > 1 jika kategori bundling
+}
+
+export interface SelectedTicketItem {
+  ticket_category_id: string;
+  category: TicketCategory;
+  quantity: number;
+}
+
+export interface TicketHolder {
+  ticket_category_id: string;
+  ticket_index: number;
+  category_name?: string;
+  name: string;
+  email?: string;
+  phone?: string;
+}
+
+// ==========================================
+// ORDER & PAYMENT TYPES
+// ==========================================
+export interface OrderItemPayload {
+  ticket_category_id: string;
+  quantity: number;
+}
+
+export interface CheckoutPayload {
+  event_id: string;
+  buyer_name: string;
+  buyer_email: string;
+  buyer_phone: string;
+  items: OrderItemPayload[];
+  ticket_holders?: TicketHolder[];
+}
+
+export interface Order {
+  id: string;
+  user_id?: string | null;
+  event_id: string;
+  invoice_code: string;
+  buyer_name: string;
+  buyer_email: string;
+  buyer_phone: string;
+  subtotal: number;
+  admin_fee: number;
+  total: number;
+  status: 'pending' | 'paid' | 'cancelled' | string;
+  payment_status: 'pending' | 'settlement' | 'expire' | 'cancel' | string;
+  snap_token?: string;
+  midtrans_transaction_id?: string;
+  created_at: string;
+  event_name?: string;
+  event_poster?: string;
+}
+
+export interface CheckoutResponseData {
+  order: Order;
+  snap_token: string;
+  redirect_url?: string;
+  client_key?: string;
+}
+
+export interface IssuedTicket {
+  id: string;
+  order_id: string;
+  order_detail_id?: string;
+  ticket_code: string;
+  qr_code: string; // Base64 Data URL (image/png)
+  owner_name: string;
+  owner_email?: string;
+  owner_phone?: string;
+  status: 'active' | 'used' | 'cancelled';
+  created_at: string;
+  ticket_category?: string;
+  event_name?: string;
+  event_poster?: string;
+  event_date?: string;
+  event_time?: string;
+  venue?: string;
+  city?: string;
+  price?: number;
+}
+
+export interface ETicketsResponse {
+  success: boolean;
+  message?: string;
+  data: {
+    order: Order;
+    event: Event;
+    details: any[];
+    tickets: IssuedTicket[];
+  };
+}
+
+// ==========================================
+// API GENERIC RESPONSE
+// ==========================================
+export interface ApiResponse<T = any> {
+  success: boolean;
+  message?: string;
+  data?: T;
+  total?: number;
+}
