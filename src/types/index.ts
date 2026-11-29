@@ -52,6 +52,7 @@ export interface Artist {
 export interface Banner {
   id: number | string;
   title: string;
+  description?: string;
   image: string;
   is_active: boolean;
   link_url?: string;
@@ -66,6 +67,9 @@ export interface TicketCategory {
   name: string;
   price: number | string;
   stock: number;
+  quota?: number | string;
+  is_bundling?: boolean;
+  bundling_qty?: number;
   max_per_transaction?: number;
   description?: string;
   tickets_per_package?: number; // Nilai > 1 jika kategori bundling
@@ -78,12 +82,13 @@ export interface SelectedTicketItem {
 }
 
 export interface TicketHolder {
-  ticket_category_id: string;
-  ticket_index: number;
+  ticket_category_id?: string;
+  ticket_index?: number;
   category_name?: string;
   name: string;
   email?: string;
   phone?: string;
+  identity_number?: string;
 }
 
 // ==========================================
@@ -114,6 +119,7 @@ export interface Order {
   subtotal: number;
   admin_fee: number;
   total: number;
+  total_amount?: number;
   status: 'pending' | 'paid' | 'cancelled' | string;
   payment_status: 'pending' | 'settlement' | 'expire' | 'cancel' | string;
   snap_token?: string;
@@ -137,11 +143,13 @@ export interface IssuedTicket {
   ticket_code: string;
   qr_code: string; // Base64 Data URL (image/png)
   owner_name: string;
+  holder_name?: string;
   owner_email?: string;
   owner_phone?: string;
-  status: 'active' | 'used' | 'cancelled';
+  status: 'active' | 'used' | 'cancelled' | string;
   created_at: string;
   ticket_category?: string;
+  category_name?: string;
   event_name?: string;
   event_poster?: string;
   event_date?: string;

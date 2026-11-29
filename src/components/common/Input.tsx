@@ -15,6 +15,8 @@ export interface InputProps extends TextInputProps {
   label?: string;
   error?: string | null;
   icon?: React.ReactNode;
+  leftIcon?: React.ReactNode;
+  isPassword?: boolean;
   containerStyle?: ViewStyle;
 }
 
@@ -22,6 +24,8 @@ export const Input: React.FC<InputProps> = ({
   label,
   error,
   icon,
+  leftIcon,
+  isPassword: isPasswordProp,
   secureTextEntry,
   containerStyle,
   style,
@@ -30,8 +34,9 @@ export const Input: React.FC<InputProps> = ({
   const [isFocused, setIsFocused] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
-  const isPassword = Boolean(secureTextEntry);
+  const isPassword = Boolean(secureTextEntry || isPasswordProp);
   const isActualSecure = isPassword && !showPassword;
+  const effectiveIcon = leftIcon || icon;
 
   return (
     <View style={[styles.wrapper, containerStyle]}>
@@ -44,7 +49,7 @@ export const Input: React.FC<InputProps> = ({
           Boolean(error) && styles.hasError,
         ]}
       >
-        {icon && <View style={styles.iconContainer}>{icon}</View>}
+        {effectiveIcon && <View style={styles.iconContainer}>{effectiveIcon}</View>}
 
         <TextInput
           placeholderTextColor={COLORS.textSubtle}

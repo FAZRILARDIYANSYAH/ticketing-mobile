@@ -16,6 +16,7 @@ export interface ButtonProps {
   variant?: 'primary' | 'secondary' | 'outline' | 'danger';
   size?: 'sm' | 'md' | 'lg';
   isLoading?: boolean;
+  loading?: boolean;
   disabled?: boolean;
   icon?: React.ReactNode;
   iconPosition?: 'left' | 'right';
@@ -30,6 +31,7 @@ export const Button: React.FC<ButtonProps> = ({
   variant = 'primary',
   size = 'md',
   isLoading = false,
+  loading = false,
   disabled = false,
   icon,
   iconPosition = 'left',
@@ -37,7 +39,8 @@ export const Button: React.FC<ButtonProps> = ({
   style,
   textStyle,
 }) => {
-  const isInteractive = !disabled && !isLoading;
+  const isSpinning = Boolean(isLoading || loading);
+  const isInteractive = !disabled && !isSpinning;
 
   const getContainerStyle = (): ViewStyle[] => {
     const list: ViewStyle[] = [styles.base];
@@ -88,7 +91,7 @@ export const Button: React.FC<ButtonProps> = ({
       disabled={!isInteractive}
       style={getContainerStyle()}
     >
-      {isLoading ? (
+      {isSpinning ? (
         <ActivityIndicator size="small" color={spinnerColor} />
       ) : (
         <View style={styles.contentRow}>

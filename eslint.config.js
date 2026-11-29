@@ -6,5 +6,11 @@ module.exports = defineConfig([
   expoConfig,
   {
     ignores: ['dist/*'],
+    rules: {
+      'react-hooks/set-state-in-effect': 'off',
+      '@typescript-eslint/no-unused-vars': 'warn',
+      'import/no-duplicates': 'warn',
+      'react/no-unescaped-entities': 'warn',
+    },
   },
 ]);

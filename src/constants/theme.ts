@@ -11,6 +11,7 @@ export const COLORS = {
   // Surfaces & Backgrounds
   background: '#ffffff',
   surface: '#fafbfc',
+  surfaceLight: '#f8fafc',
   card: '#ffffff',
   slate50: '#f8fafc',
   slate100: '#f1f5f9',
@@ -105,6 +106,34 @@ export const SHADOWS = {
     shadowOpacity: 0.12,
     shadowRadius: 10,
     elevation: 4,
+  },
+  xs: {
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  sm: {
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.07,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  md: {
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  lg: {
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.14,
+    shadowRadius: 10,
+    elevation: 5,
   },
 };
 
