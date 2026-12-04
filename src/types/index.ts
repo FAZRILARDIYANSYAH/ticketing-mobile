@@ -116,17 +116,46 @@ export interface Order {
   buyer_name: string;
   buyer_email: string;
   buyer_phone: string;
-  subtotal: number;
-  admin_fee: number;
-  total: number;
-  total_amount?: number;
-  status: 'pending' | 'paid' | 'cancelled' | string;
+  subtotal: number | string;
+  admin_fee: number | string;
+  total: number | string;
+  total_amount?: number | string;
+  item_count?: number;
+  status: 'pending' | 'paid' | 'failed' | 'cancelled' | string;
   payment_status: 'pending' | 'settlement' | 'expire' | 'cancel' | string;
   snap_token?: string;
   midtrans_transaction_id?: string;
   created_at: string;
   event_name?: string;
   event_poster?: string;
+  event_date?: string;
+  event_time?: string;
+  venue?: string;
+  city?: string;
+}
+
+export interface OrderDetailItem {
+  id: string;
+  order_id: string;
+  ticket_category_id: string;
+  ticket_category?: string;
+  category_name?: string;
+  event_name?: string;
+  quantity: number;
+  ticket_quantity?: number;
+  price: number | string;
+  subtotal: number | string;
+}
+
+export interface OrderDetailResponse {
+  order: Order;
+  details: OrderDetailItem[];
+}
+
+export interface OrderStatusResponse {
+  order: Order;
+  payment: any;
+  tickets: IssuedTicket[];
 }
 
 export interface CheckoutResponseData {
@@ -138,25 +167,29 @@ export interface CheckoutResponseData {
 
 export interface IssuedTicket {
   id: string;
-  order_id: string;
+  order_id?: string;
   order_detail_id?: string;
+  invoice_code?: string;
   ticket_code: string;
-  qr_code: string; // Base64 Data URL (image/png)
-  owner_name: string;
+  qr_code?: string; // Base64 Data URL (image/png)
+  owner_name?: string;
   holder_name?: string;
   owner_email?: string;
   owner_phone?: string;
-  status: 'active' | 'used' | 'cancelled' | string;
-  created_at: string;
+  status: 'active' | 'used' | 'expired' | 'cancelled' | string;
+  created_at?: string;
   ticket_category?: string;
   category_name?: string;
+  event_id?: string;
   event_name?: string;
+  poster?: string;
   event_poster?: string;
   event_date?: string;
   event_time?: string;
   venue?: string;
   city?: string;
-  price?: number;
+  quantity?: number;
+  price?: number | string;
 }
 
 export interface ETicketsResponse {

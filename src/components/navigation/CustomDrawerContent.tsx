@@ -1,11 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
   TouchableOpacity,
   StyleSheet,
   ScrollView,
-  Alert,
+  Modal,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -20,8 +20,9 @@ import {
   LogIn,
   ChevronRight,
   ShieldCheck,
+  AlertTriangle,
 } from 'lucide-react-native';
-import { COLORS, SPACING, RADIUS, FONT_SIZE } from '../../constants/theme';
+import { COLORS, SPACING, RADIUS, FONT_SIZE, SHADOWS } from '../../constants/theme';
 import { useAuth } from '../../contexts/AuthContext';
 
 export const CustomDrawerContent: React.FC = () => {
@@ -29,22 +30,25 @@ export const CustomDrawerContent: React.FC = () => {
   const router = useRouter();
   const { user, isAuthenticated, logout } = useAuth();
 
-  const handleLogout = () => {
-    Alert.alert(
-      'Konfirmasi Keluar',
-      'Apakah Anda yakin ingin keluar dari akun TIXGOO?',
-      [
-        { text: 'Batal', style: 'cancel' },
-        {
-          text: 'Keluar',
-          style: 'destructive',
-          onPress: async () => {
-            await logout();
-            router.replace('/(drawer)/(tabs)' as any);
-          },
-        },
-      ]
-    );
+  const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [infoModal, setInfoModal] = useState<{ visible: boolean; title: string; message: string }>({
+    visible: false,
+    title: '',
+    message: '',
+  });
+
+  const handleConfirmLogout = async () => {
+    setShowLogoutModal(false);
+    try {
+      await logout();
+    } catch (err) {
+      console.warn('Logout error:', err);
+    }
+    router.replace('/(auth)/login' as any);
+  };
+
+  const openInfo = (title: string, message: string) => {
+    setInfoModal({ visible: true, title, message });
   };
 
   const navItems = [
@@ -52,27 +56,24 @@ export const CustomDrawerContent: React.FC = () => {
       label: 'Profil Pengguna',
       icon: <User size={20} color={COLORS.primary} />,
       route: '/(drawer)/(tabs)/profile',
-      requireAuth: false,
     },
     {
       label: 'Dompet Tiket Saya',
       icon: <Ticket size={20} color={COLORS.primary} />,
       route: '/(drawer)/(tabs)/tickets',
-      requireAuth: false,
     },
     {
       label: 'Riwayat Transaksi',
       icon: <Receipt size={20} color={COLORS.primary} />,
       route: '/(drawer)/(tabs)/transactions',
-      requireAuth: false,
     },
     {
       label: 'Pusat Bantuan',
       icon: <HelpCircle size={20} color={COLORS.textMuted} />,
       onPress: () => {
-        Alert.alert(
+        openInfo(
           'Pusat Bantuan TIXGOO',
-          'Layanan Customer Support TIXGOO aktif 24/7 melalui email support@tixgoo.com atau WhatsApp resmi.'
+          'Layanan Customer Support TIXGOO siap melayani Anda 24/7 melalui email support@tixgoo.com atau WhatsApp resmi.'
         );
       },
     },
@@ -80,9 +81,9 @@ export const CustomDrawerContent: React.FC = () => {
       label: 'Tentang TIXGOO',
       icon: <Info size={20} color={COLORS.textMuted} />,
       onPress: () => {
-        Alert.alert(
+        openInfo(
           'Tentang TIXGOO',
-          'TIXGOO adalah platform ticketing konser & festival resmi modern. Your Ticket, Your Moment.'
+          'TIXGOO adalah platform ticketing konser & festival musik resmi modern. Your Ticket, Your Moment.'
         );
       },
     },
@@ -90,15 +91,19 @@ export const CustomDrawerContent: React.FC = () => {
       label: 'Pengaturan Aplikasi',
       icon: <Settings size={20} color={COLORS.textMuted} />,
       onPress: () => {
-        Alert.alert('Pengaturan', 'Fitur pengaturan aplikasi versi 1.0.0.');
+        openInfo('Pengaturan Aplikasi', 'Aplikasi TIXGOO Mobile versi 1.0.0 sudah optimal.');
       },
     },
   ];
 
   return (
     <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-      {/* Drawer User Header Card */}
-      <View style={styles.header}>
+      {/* Drawer User Header Card (Clickable to profile) */}
+      <TouchableOpacity
+        style={styles.header}
+        activeOpacity={0.85}
+        onPress={() => router.push('/(drawer)/(tabs)/profile')}
+      >
         {isAuthenticated && user ? (
           <View style={styles.userInfoRow}>
             <View style={styles.avatar}>
@@ -118,6 +123,7 @@ export const CustomDrawerContent: React.FC = () => {
                 <Text style={styles.verifiedText}>Terverifikasi</Text>
               </View>
             </View>
+            <ChevronRight size={16} color={COLORS.textSubtle} />
           </View>
         ) : (
           <View style={styles.guestCard}>
@@ -138,7 +144,7 @@ export const CustomDrawerContent: React.FC = () => {
             </View>
           </View>
         )}
-      </View>
+      </TouchableOpacity>
 
       {/* Menu List */}
       <ScrollView
@@ -174,8 +180,8 @@ export const CustomDrawerContent: React.FC = () => {
         {isAuthenticated ? (
           <TouchableOpacity
             style={styles.logoutButton}
-            activeOpacity={0.7}
-            onPress={handleLogout}
+            activeOpacity={0.75}
+            onPress={() => setShowLogoutModal(true)}
           >
             <LogOut size={18} color={COLORS.danger} style={{ marginRight: SPACING.sm }} />
             <Text style={styles.logoutText}>Keluar dari Akun</Text>
@@ -184,9 +190,67 @@ export const CustomDrawerContent: React.FC = () => {
 
         <View style={styles.footerAppInfo}>
           <Text style={styles.appName}>TIXGOO Mobile</Text>
-          <Text style={styles.appVersion}>Versi 1.0.0 (Expo SDK 58)</Text>
+          <Text style={styles.appVersion}>Versi 1.0.0 (Official)</Text>
         </View>
       </View>
+
+      {/* Custom Logout Confirmation Modal */}
+      <Modal
+        visible={showLogoutModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowLogoutModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalIconBox}>
+              <LogOut size={26} color={COLORS.danger} />
+            </View>
+            <Text style={styles.modalTitle}>Konfirmasi Keluar</Text>
+            <Text style={styles.modalMessage}>
+              Apakah Anda yakin ingin keluar dari akun TIXGOO?
+            </Text>
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                style={styles.modalCancelBtn}
+                onPress={() => setShowLogoutModal(false)}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.modalCancelText}>Batal</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.modalConfirmBtn}
+                onPress={handleConfirmLogout}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.modalConfirmText}>Ya, Keluar</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Info Dialog Modal */}
+      <Modal
+        visible={infoModal.visible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setInfoModal({ visible: false, title: '', message: '' })}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>{infoModal.title}</Text>
+            <Text style={styles.modalMessage}>{infoModal.message}</Text>
+            <TouchableOpacity
+              style={styles.modalSingleBtn}
+              onPress={() => setInfoModal({ visible: false, title: '', message: '' })}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.modalSingleBtnText}>Tutup</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };
@@ -198,17 +262,17 @@ const styles = StyleSheet.create({
   },
   header: {
     padding: SPACING.lg,
-    backgroundColor: COLORS.surface,
+    backgroundColor: '#fafbfc',
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+    borderBottomColor: '#f1f5f9',
   },
   userInfoRow: {
     flexDirection: 'row',
     alignItems: 'center',
   },
   avatar: {
-    width: 52,
-    height: 52,
+    width: 48,
+    height: 48,
     borderRadius: RADIUS.full,
     backgroundColor: COLORS.primary,
     alignItems: 'center',
@@ -216,7 +280,7 @@ const styles = StyleSheet.create({
     marginRight: SPACING.md,
   },
   avatarText: {
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: '800',
     color: '#ffffff',
   },
@@ -236,7 +300,7 @@ const styles = StyleSheet.create({
   verifiedBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 4,
+    marginTop: 3,
   },
   verifiedText: {
     fontSize: 10,
@@ -289,7 +353,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.md,
   },
   menuSectionHeader: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '800',
     color: COLORS.textSubtle,
     letterSpacing: 1,
@@ -315,26 +379,26 @@ const styles = StyleSheet.create({
     marginRight: SPACING.md,
   },
   menuItemLabel: {
-    fontSize: FONT_SIZE.base,
+    fontSize: FONT_SIZE.sm + 1,
     color: COLORS.text,
     fontWeight: '600',
   },
   footer: {
     padding: SPACING.lg,
     borderTopWidth: 1,
-    borderTopColor: COLORS.borderLight,
-    backgroundColor: COLORS.surface,
+    borderTopColor: '#f1f5f9',
+    backgroundColor: '#fafbfc',
   },
   logoutButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: COLORS.dangerBg,
-    paddingVertical: SPACING.sm + 2,
-    borderRadius: RADIUS.md,
+    backgroundColor: '#fff1f2',
+    paddingVertical: SPACING.sm + 4,
+    borderRadius: RADIUS.lg,
     marginBottom: SPACING.md,
     borderWidth: 1,
-    borderColor: COLORS.dangerBorder,
+    borderColor: '#fecdd3',
   },
   logoutText: {
     color: COLORS.danger,
@@ -353,6 +417,92 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: COLORS.textSubtle,
     marginTop: 2,
+  },
+
+  // Modal Styles
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: SPACING.xl,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 320,
+    backgroundColor: '#ffffff',
+    borderRadius: RADIUS.xl,
+    padding: SPACING.xl,
+    alignItems: 'center',
+    ...SHADOWS.elevated,
+  },
+  modalIconBox: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: '#fff1f2',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: SPACING.md,
+  },
+  modalTitle: {
+    fontSize: FONT_SIZE.lg,
+    fontWeight: '800',
+    color: COLORS.text,
+    textAlign: 'center',
+    marginBottom: SPACING.xs,
+  },
+  modalMessage: {
+    fontSize: FONT_SIZE.sm,
+    color: COLORS.textMuted,
+    textAlign: 'center',
+    lineHeight: 20,
+    marginBottom: SPACING.lg,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    width: '100%',
+  },
+  modalCancelBtn: {
+    flex: 1,
+    height: 46,
+    borderRadius: RADIUS.lg,
+    backgroundColor: '#f1f5f9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalCancelText: {
+    fontSize: FONT_SIZE.sm,
+    fontWeight: '700',
+    color: COLORS.textSecondary,
+  },
+  modalConfirmBtn: {
+    flex: 1,
+    height: 46,
+    borderRadius: RADIUS.lg,
+    backgroundColor: COLORS.danger,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalConfirmText: {
+    fontSize: FONT_SIZE.sm,
+    fontWeight: '700',
+    color: '#ffffff',
+  },
+  modalSingleBtn: {
+    width: '100%',
+    height: 44,
+    borderRadius: RADIUS.lg,
+    backgroundColor: COLORS.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalSingleBtnText: {
+    fontSize: FONT_SIZE.sm,
+    fontWeight: '700',
+    color: '#ffffff',
   },
 });
 

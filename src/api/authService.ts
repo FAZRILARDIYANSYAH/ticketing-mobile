@@ -23,6 +23,12 @@ export const authService = {
     const data = response.data;
 
     if (data.success && data.token && data.user) {
+      // Validasi ketat: Login mobile hanya boleh sebagai 'user'
+      if (data.user.role && data.user.role !== 'user') {
+        throw new Error(
+          'Aplikasi mobile TIXGOO khusus untuk pengguna/penonton konser (User). Akun dengan role Admin atau Petugas silakan akses melalui portal web.'
+        );
+      }
       await authService.saveSession(data.token, data.user);
     }
     return data;

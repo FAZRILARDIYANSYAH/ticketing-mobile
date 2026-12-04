@@ -36,6 +36,8 @@ export default function ProfileScreen() {
   const { user, isAuthenticated, logout, refreshProfile } = useAuth();
 
   const [editModalVisible, setEditModalVisible] = useState(false);
+  const [showLogoutModal, setShowLogoutModal] = useState(false);
+  const [helpModalVisible, setHelpModalVisible] = useState(false);
   const [name, setName] = useState(user?.name || '');
   const [phone, setPhone] = useState(user?.phone || '');
   const [saving, setSaving] = useState(false);
@@ -67,17 +69,17 @@ export default function ProfileScreen() {
   };
 
   const handleLogout = () => {
-    Alert.alert('Konfirmasi Keluar', 'Apakah Anda yakin ingin keluar dari akun TIXGOO?', [
-      { text: 'Batal', style: 'cancel' },
-      {
-        text: 'Keluar',
-        style: 'destructive',
-        onPress: async () => {
-          await logout();
-          router.replace('/(drawer)/(tabs)' as any);
-        },
-      },
-    ]);
+    setShowLogoutModal(true);
+  };
+
+  const handleConfirmLogout = async () => {
+    setShowLogoutModal(false);
+    try {
+      await logout();
+    } catch (err) {
+      console.warn('Logout error:', err);
+    }
+    router.replace('/(auth)/login' as any);
   };
 
   return (
@@ -185,12 +187,7 @@ export default function ProfileScreen() {
           <TouchableOpacity
             style={styles.menuItem}
             activeOpacity={0.7}
-            onPress={() =>
-              Alert.alert(
-                'Pusat Bantuan TIXGOO',
-                'Tim Customer Care kami siap membantu kendala tiket & transaksi Anda 24/7 melalui email support@tixgoo.com atau WhatsApp resmi.'
-              )
-            }
+            onPress={() => setHelpModalVisible(true)}
           >
             <View style={styles.menuItemLeft}>
               <View style={[styles.menuIconBox, { backgroundColor: '#fff7ed' }]}>
@@ -261,6 +258,69 @@ export default function ProfileScreen() {
                 style={{ flex: 1 }}
               />
             </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Logout Confirmation Modal */}
+      <Modal
+        visible={showLogoutModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowLogoutModal(false)}
+      >
+        <View style={styles.confirmModalOverlay}>
+          <View style={styles.confirmModalCard}>
+            <View style={styles.confirmIconBox}>
+              <LogOut size={26} color={COLORS.danger} />
+            </View>
+            <Text style={styles.confirmTitle}>Konfirmasi Keluar</Text>
+            <Text style={styles.confirmDesc}>
+              Apakah Anda yakin ingin keluar dari akun TIXGOO Anda?
+            </Text>
+            <View style={styles.confirmActions}>
+              <TouchableOpacity
+                style={styles.confirmCancelBtn}
+                onPress={() => setShowLogoutModal(false)}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.confirmCancelText}>Batal</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.confirmLogoutBtn}
+                onPress={handleConfirmLogout}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.confirmLogoutText}>Ya, Keluar</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Help Modal */}
+      <Modal
+        visible={helpModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setHelpModalVisible(false)}
+      >
+        <View style={styles.confirmModalOverlay}>
+          <View style={styles.confirmModalCard}>
+            <View style={[styles.confirmIconBox, { backgroundColor: '#eff6ff' }]}>
+              <HelpCircle size={26} color={COLORS.primary} />
+            </View>
+            <Text style={styles.confirmTitle}>Pusat Bantuan TIXGOO</Text>
+            <Text style={styles.confirmDesc}>
+              Tim Customer Care kami siap membantu kendala tiket & transaksi Anda 24/7 melalui email support@tixgoo.com atau WhatsApp resmi.
+            </Text>
+            <TouchableOpacity
+              style={styles.confirmSingleBtn}
+              onPress={() => setHelpModalVisible(false)}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.confirmSingleBtnText}>Tutup</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </Modal>
@@ -514,5 +574,89 @@ const styles = StyleSheet.create({
   modalActions: {
     flexDirection: 'row',
     marginTop: SPACING.md,
+  },
+  confirmModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: SPACING.xl,
+  },
+  confirmModalCard: {
+    width: '100%',
+    maxWidth: 320,
+    backgroundColor: '#ffffff',
+    borderRadius: RADIUS.xl,
+    padding: SPACING.xl,
+    alignItems: 'center',
+    ...SHADOWS.elevated,
+  },
+  confirmIconBox: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: '#fff1f2',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: SPACING.md,
+  },
+  confirmTitle: {
+    fontSize: FONT_SIZE.lg,
+    fontWeight: '800',
+    color: COLORS.text,
+    textAlign: 'center',
+    marginBottom: SPACING.xs,
+  },
+  confirmDesc: {
+    fontSize: FONT_SIZE.sm,
+    color: COLORS.textMuted,
+    textAlign: 'center',
+    lineHeight: 20,
+    marginBottom: SPACING.lg,
+  },
+  confirmActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    width: '100%',
+  },
+  confirmCancelBtn: {
+    flex: 1,
+    height: 46,
+    borderRadius: RADIUS.lg,
+    backgroundColor: '#f1f5f9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  confirmCancelText: {
+    fontSize: FONT_SIZE.sm,
+    fontWeight: '700',
+    color: COLORS.textSecondary,
+  },
+  confirmLogoutBtn: {
+    flex: 1,
+    height: 46,
+    borderRadius: RADIUS.lg,
+    backgroundColor: COLORS.danger,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  confirmLogoutText: {
+    fontSize: FONT_SIZE.sm,
+    fontWeight: '700',
+    color: '#ffffff',
+  },
+  confirmSingleBtn: {
+    width: '100%',
+    height: 44,
+    borderRadius: RADIUS.lg,
+    backgroundColor: COLORS.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  confirmSingleBtnText: {
+    fontSize: FONT_SIZE.sm,
+    fontWeight: '700',
+    color: '#ffffff',
   },
 });

@@ -83,7 +83,17 @@ export default function EventDetailScreen() {
 
   const selectedCategory = categories.find((c) => c.id === selectedCategoryId);
   const totalPrice = selectedCategory ? Number(selectedCategory.price) * quantity : 0;
-  const maxQuota = selectedCategory ? Number(selectedCategory.quota) || 10 : 10;
+  const maxQuota = selectedCategory
+    ? Number(selectedCategory.stock ?? selectedCategory.quota ?? 10) || 10
+    : 10;
+
+  const handleSafeBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/(drawer)/(tabs)' as any);
+    }
+  };
 
   const handleProceedToCheckout = () => {
     if (!selectedCategory) {
@@ -130,7 +140,7 @@ export default function EventDetailScreen() {
           title="Event Tidak Ditemukan"
           description={error || 'Konser yang Anda cari mungkin telah berakhir atau dihapus.'}
           actionTitle="Kembali ke Beranda"
-          onActionPress={() => router.back()}
+          onActionPress={handleSafeBack}
         />
       </View>
     );
@@ -146,7 +156,7 @@ export default function EventDetailScreen() {
       <View style={[styles.navBar, { paddingTop: insets.top + SPACING.xs }]}>
         <TouchableOpacity
           style={styles.backButton}
-          onPress={() => router.back()}
+          onPress={handleSafeBack}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
           <ArrowLeft size={20} color={COLORS.text} />
@@ -266,7 +276,8 @@ export default function EventDetailScreen() {
             ) : (
               categories.map((cat) => {
                 const isSelected = selectedCategoryId === cat.id;
-                const isSoldOut = Number(cat.quota) <= 0;
+                const remainingStock = Number(cat.stock ?? cat.quota ?? 0);
+                const isSoldOut = remainingStock <= 0;
                 return (
                   <TouchableOpacity
                     key={cat.id}
@@ -301,7 +312,7 @@ export default function EventDetailScreen() {
                           isSoldOut ? { color: COLORS.danger } : { color: COLORS.success },
                         ]}
                       >
-                        {isSoldOut ? 'Tiket Habis (Sold Out)' : `Sisa Kuota: ${cat.quota} tiket`}
+                        {isSoldOut ? 'Tiket Habis (Sold Out)' : `Sisa Kuota: ${remainingStock} tiket`}
                       </Text>
                       {cat.is_bundling ? (
                         <View style={styles.bundlingBadge}>

@@ -7,7 +7,9 @@ import {
   RefreshControl,
   TouchableOpacity,
   Image,
-  Dimensions,
+  useWindowDimensions,
+  NativeSyntheticEvent,
+  NativeScrollEvent,
 } from 'react-native';
 import { useRouter, useNavigation } from 'expo-router';
 import { DrawerNavigationProp } from 'expo-router/drawer';
@@ -21,10 +23,7 @@ import { COLORS, SPACING, FONT_SIZE, RADIUS, SHADOWS } from '../../../constants/
 import { resolveImageUrl } from '../../../constants/config';
 import { Search, Sparkles, TrendingUp, Music2 } from 'lucide-react-native';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const BANNER_WIDTH = SCREEN_WIDTH - SPACING.lg * 2;
-
-const GENRES = ['Semua', 'Pop', 'Rock', 'Jazz', 'EDM', 'Festival', 'Indie', 'Dangdut'];
+const GENRES = ['Semua', 'Pop', 'Rock', 'Jazz', 'EDM', 'Hip Hop', 'Dangdut', 'Indie', 'Metal', 'R&B'];
 
 const FALLBACK_BANNERS: Banner[] = [
   {
@@ -46,12 +45,22 @@ const FALLBACK_BANNERS: Banner[] = [
 export default function HomeScreen() {
   const router = useRouter();
   const navigation = useNavigation<DrawerNavigationProp<any>>();
+  const { width: screenWidth } = useWindowDimensions();
 
   const [banners, setBanners] = useState<Banner[]>([]);
+  const [activeBanner, setActiveBanner] = useState(0);
   const [events, setEvents] = useState<Event[]>([]);
   const [selectedGenre, setSelectedGenre] = useState('Semua');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+
+  const handleBannerScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (!screenWidth) return;
+    const idx = Math.round(e.nativeEvent.contentOffset.x / screenWidth);
+    if (idx !== activeBanner && idx >= 0 && idx < banners.length) {
+      setActiveBanner(idx);
+    }
+  };
 
   const loadData = useCallback(async () => {
     try {
@@ -92,7 +101,11 @@ export default function HomeScreen() {
   // Filter event sesuai genre
   const filteredEvents = events.filter((e) => {
     if (selectedGenre === 'Semua') return true;
-    return (e.genre || '').toLowerCase() === selectedGenre.toLowerCase();
+    const g = selectedGenre.toLowerCase();
+    return (
+      (e.genre || '').toLowerCase() === g ||
+      (e.description || '').toLowerCase().includes(g)
+    );
   });
 
   // Trending events (ambil hingga 5 event pertama)
@@ -131,31 +144,59 @@ export default function HomeScreen() {
             horizontal
             pagingEnabled
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.bannerScroll}
+            onScroll={handleBannerScroll}
+            scrollEventThrottle={16}
           >
             {banners.map((banner, index) => {
               const bannerImg = resolveImageUrl(banner.image);
               return (
-                <View key={banner.id || index} style={styles.bannerCard}>
-                  <Image source={{ uri: bannerImg }} style={styles.bannerImage} resizeMode="cover" />
-                  <View style={styles.bannerOverlay}>
-                    <View style={styles.bannerTag}>
-                      <Sparkles size={11} color="#ffffff" style={{ marginRight: 4 }} />
-                      <Text style={styles.bannerTagText}>TIXGOO SPOTLIGHT</Text>
-                    </View>
-                    <Text style={styles.bannerTitle} numberOfLines={2}>
-                      {banner.title}
-                    </Text>
-                    {banner.description ? (
-                      <Text style={styles.bannerDesc} numberOfLines={2}>
-                        {banner.description}
+                <View
+                  key={banner.id || index}
+                  style={[styles.bannerSlideWrapper, { width: screenWidth }]}
+                >
+                  <TouchableOpacity
+                    style={styles.bannerCard}
+                    activeOpacity={0.9}
+                    onPress={() => router.push('/(drawer)/(tabs)/explore')}
+                  >
+                    <Image
+                      source={{ uri: bannerImg }}
+                      style={styles.bannerImage}
+                      resizeMode="cover"
+                    />
+                    <View style={styles.bannerOverlay}>
+                      <View style={styles.bannerTag}>
+                        <Sparkles size={11} color="#ffffff" style={{ marginRight: 4 }} />
+                        <Text style={styles.bannerTagText}>TIXGOO SPOTLIGHT</Text>
+                      </View>
+                      <Text style={styles.bannerTitle} numberOfLines={2}>
+                        {banner.title}
                       </Text>
-                    ) : null}
-                  </View>
+                      {banner.description ? (
+                        <Text style={styles.bannerDesc} numberOfLines={2}>
+                          {banner.description}
+                        </Text>
+                      ) : null}
+                    </View>
+                  </TouchableOpacity>
                 </View>
               );
             })}
           </ScrollView>
+
+          {banners.length > 1 && (
+            <View style={styles.bannerDotsRow}>
+              {banners.map((_, idx) => (
+                <View
+                  key={idx}
+                  style={[
+                    styles.bannerDot,
+                    idx === activeBanner && styles.bannerDotActive,
+                  ]}
+                />
+              ))}
+            </View>
+          )}
         </View>
 
         {/* Category / Genre Pills */}
@@ -273,14 +314,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#ffffff',
-    marginHorizontal: SPACING.md,
-    marginTop: SPACING.sm,
-    marginBottom: SPACING.sm,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm + 4,
+    marginHorizontal: SPACING.lg,
+    marginTop: SPACING.md,
+    marginBottom: SPACING.lg,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.md + 2,
     borderRadius: RADIUS.lg,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: COLORS.border,
     ...SHADOWS.xs,
   },
   searchPlaceholder: {
@@ -288,21 +329,36 @@ const styles = StyleSheet.create({
     color: COLORS.textMuted,
   },
   bannerSection: {
-    marginTop: SPACING.xs,
-    marginBottom: SPACING.sm,
+    marginBottom: SPACING.lg,
   },
-  bannerScroll: {
-    paddingHorizontal: SPACING.md,
-    gap: SPACING.md,
+  bannerSlideWrapper: {
+    paddingHorizontal: SPACING.lg,
   },
   bannerCard: {
-    width: BANNER_WIDTH,
-    height: 165,
+    width: '100%',
+    height: 172,
     borderRadius: RADIUS.xl,
     overflow: 'hidden',
     position: 'relative',
     backgroundColor: COLORS.surfaceLight,
     ...SHADOWS.sm,
+  },
+  bannerDotsRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: SPACING.sm + 2,
+  },
+  bannerDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: COLORS.slate200,
+  },
+  bannerDotActive: {
+    width: 20,
+    backgroundColor: COLORS.primary,
   },
   bannerImage: {
     width: '100%',
@@ -347,15 +403,15 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   genreSection: {
-    marginBottom: SPACING.md,
+    marginBottom: SPACING.lg + 2,
   },
   genreScroll: {
-    paddingHorizontal: SPACING.md,
-    gap: SPACING.xs + 2,
+    paddingHorizontal: SPACING.lg,
+    gap: SPACING.sm,
   },
   genrePill: {
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.xs + 2,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.sm + 1,
     backgroundColor: '#ffffff',
     borderRadius: RADIUS.full,
     borderWidth: 1,
@@ -378,14 +434,14 @@ const styles = StyleSheet.create({
     paddingVertical: SPACING.xl * 2,
   },
   sectionContainer: {
-    paddingHorizontal: SPACING.md,
-    marginBottom: SPACING.lg,
+    paddingHorizontal: SPACING.lg,
+    marginBottom: SPACING.xl,
   },
   sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: SPACING.sm + 2,
+    marginBottom: SPACING.md,
   },
   sectionTitleRow: {
     flexDirection: 'row',

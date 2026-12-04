@@ -1,13 +1,14 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
+  Image,
   StyleSheet,
   ScrollView,
   RefreshControl,
   TouchableOpacity,
 } from 'react-native';
-import { useRouter, useNavigation } from 'expo-router';
+import { useRouter, useNavigation, useFocusEffect } from 'expo-router';
 import { DrawerNavigationProp } from 'expo-router/drawer';
 import { Header } from '../../../components/common/Header';
 import { LoadingSpinner } from '../../../components/common/LoadingSpinner';
@@ -16,48 +17,56 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { orderService } from '../../../api/orderService';
 import { IssuedTicket } from '../../../types';
 import { COLORS, SPACING, RADIUS, FONT_SIZE, SHADOWS } from '../../../constants/theme';
-import { formatDate } from '../../../utils/date';
+import { formatDate, formatTime } from '../../../utils/date';
 import {
   TicketCheck,
   Calendar,
   MapPin,
   QrCode,
+  User,
+  CheckCircle2,
+  AlertCircle,
 } from 'lucide-react-native';
 
 export default function MyTicketsScreen() {
   const router = useRouter();
   const navigation = useNavigation<DrawerNavigationProp<any>>();
-  const { isAuthenticated } = useAuth();
+  const { user, isAuthenticated } = useAuth();
 
   const [tickets, setTickets] = useState<IssuedTicket[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const fetchTickets = useCallback(async () => {
+  const fetchTickets = useCallback(async (silent = false) => {
     if (!isAuthenticated) {
       setLoading(false);
       setRefreshing(false);
       return;
     }
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
+      setError(null);
       const res = await orderService.getMyTickets();
       setTickets(Array.isArray(res) ? res : []);
-    } catch (err) {
+    } catch (err: any) {
       console.warn('[MyTicketsScreen] Error fetching:', err);
+      setError(err.message || 'Gagal mengambil data tiket konser.');
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
   }, [isAuthenticated]);
 
-  useEffect(() => {
-    fetchTickets();
-  }, [fetchTickets]);
+  useFocusEffect(
+    useCallback(() => {
+      fetchTickets();
+    }, [fetchTickets])
+  );
 
   const onRefresh = () => {
     setRefreshing(true);
-    fetchTickets();
+    fetchTickets(true);
   };
 
   if (!isAuthenticated) {
@@ -97,17 +106,25 @@ export default function MyTicketsScreen() {
         <View style={styles.headerTitleBox}>
           <View style={styles.headerTag}>
             <TicketCheck size={13} color={COLORS.primary} style={{ marginRight: 4 }} />
-            <Text style={styles.headerTagText}>DOMPET TIKET RESMI</Text>
+            <Text style={styles.headerTagText}>DOMPET TIKET KONSERMU</Text>
           </View>
-          <Text style={styles.title}>Tiket Konser Saya</Text>
+          <Text style={styles.title}>Tiket Saya</Text>
           <Text style={styles.subtitle}>
-            Tunjukkan kode tiket atau QR Code kepada petugas check-in di pintu masuk venue.
+            Tunjukkan QR Code E-Ticket ini kepada petugas check-in di venue saat hari konser berlangsung.
           </Text>
         </View>
 
         {loading ? (
           <View style={{ paddingVertical: SPACING.xl * 2 }}>
             <LoadingSpinner message="Mengambil tiket konser Anda..." />
+          </View>
+        ) : error ? (
+          <View style={styles.errorBox}>
+            <AlertCircle size={32} color={COLORS.danger} style={{ marginBottom: SPACING.sm }} />
+            <Text style={styles.errorText}>{error}</Text>
+            <TouchableOpacity style={styles.retryBtn} onPress={() => fetchTickets()}>
+              <Text style={styles.retryBtnText}>Coba Lagi</Text>
+            </TouchableOpacity>
           </View>
         ) : tickets.length === 0 ? (
           <EmptyState
@@ -120,76 +137,144 @@ export default function MyTicketsScreen() {
           tickets.map((ticket) => {
             const isUsed = ticket.status === 'used';
             const isExpired = ticket.status === 'expired';
+            const isCancelled = ticket.status === 'cancelled';
+            const isInactive = isUsed || isExpired || isCancelled;
+
+            const categoryLabel =
+              ticket.ticket_category || ticket.category_name || 'Tiket Konser';
+            const ownerName =
+              ticket.owner_name || ticket.holder_name || user?.name || 'Pengunjung Konser';
+            const venueLabel = ticket.venue
+              ? ticket.city
+                ? `${ticket.venue}, ${ticket.city}`
+                : ticket.venue
+              : ticket.city || 'Venue Konser Utama';
+            const dateLabel = `${formatDate(ticket.event_date)}${
+              ticket.event_time ? ` · ${formatTime(ticket.event_time)}` : ''
+            }`;
+            const hasBackendQr = Boolean(
+              ticket.qr_code && ticket.qr_code.startsWith('data:image')
+            );
+
+            const statusLabel = isUsed
+              ? 'Sudah Digunakan'
+              : isExpired
+              ? 'Kedaluwarsa'
+              : isCancelled
+              ? 'Dibatalkan'
+              : 'Aktif';
+
             return (
               <TouchableOpacity
                 key={ticket.id}
-                style={[styles.ticketCard, (isUsed || isExpired) && { opacity: 0.65 }]}
-                activeOpacity={0.85}
-                onPress={() => router.push(`/ticket/${ticket.ticket_code || ticket.id}` as any)}
+                style={[styles.ticketCard, isInactive && { opacity: 0.72 }]}
+                activeOpacity={0.88}
+                onPress={() =>
+                  router.push(`/ticket/${ticket.ticket_code || ticket.id}` as any)
+                }
               >
                 {/* Status Header */}
                 <View style={styles.ticketHeader}>
                   <View style={styles.categoryBadge}>
-                    <Text style={styles.categoryBadgeText}>
-                      {ticket.category_name || 'KATEGORI TIKET'}
+                    <Text style={styles.categoryBadgeText} numberOfLines={1}>
+                      {categoryLabel.toUpperCase()}
                     </Text>
                   </View>
                   <View
                     style={[
                       styles.statusPill,
                       isUsed
-                        ? { backgroundColor: '#f3f4f6' }
-                        : isExpired
-                        ? { backgroundColor: COLORS.dangerBg }
-                        : { backgroundColor: COLORS.successBg },
+                        ? styles.statusPillUsed
+                        : isExpired || isCancelled
+                        ? styles.statusPillDanger
+                        : styles.statusPillActive,
                     ]}
                   >
+                    {isInactive ? (
+                      <AlertCircle
+                        size={12}
+                        color={isUsed ? COLORS.textMuted : COLORS.danger}
+                      />
+                    ) : (
+                      <CheckCircle2 size={12} color={COLORS.success} />
+                    )}
                     <Text
                       style={[
                         styles.statusPillText,
                         isUsed
                           ? { color: COLORS.textMuted }
-                          : isExpired
+                          : isExpired || isCancelled
                           ? { color: COLORS.danger }
                           : { color: COLORS.success },
                       ]}
                     >
-                      {isUsed ? 'Digunakan' : isExpired ? 'Kedaluwarsa' : 'Aktif (Siap Pakai)'}
+                      {statusLabel}
                     </Text>
                   </View>
                 </View>
 
                 {/* Event Info */}
                 <Text style={styles.eventTitle} numberOfLines={2}>
-                  {ticket.event_name || 'Konser Musik TIXGOO'}
+                  {ticket.event_name || 'Konser Musik Live'}
                 </Text>
 
                 <View style={styles.metaRow}>
-                  <Calendar size={13} color={COLORS.textMuted} style={{ marginRight: 5 }} />
-                  <Text style={styles.metaText}>{formatDate(ticket.event_date)}</Text>
+                  <Calendar size={14} color={COLORS.accent} style={{ marginRight: 6 }} />
+                  <Text style={styles.metaText}>{dateLabel}</Text>
                 </View>
 
                 <View style={styles.metaRow}>
-                  <MapPin size={13} color={COLORS.textMuted} style={{ marginRight: 5 }} />
-                  <Text style={styles.metaText}>{ticket.venue || 'Venue Konser'}</Text>
+                  <MapPin size={14} color={COLORS.danger} style={{ marginRight: 6 }} />
+                  <Text style={styles.metaText} numberOfLines={1}>
+                    {venueLabel}
+                  </Text>
                 </View>
 
-                {/* Dashed Separator */}
-                <View style={styles.ticketDashed} />
+                <View style={styles.metaRow}>
+                  <User size={14} color={COLORS.primary} style={{ marginRight: 6 }} />
+                  <Text style={styles.metaText} numberOfLines={1}>
+                    Pemilik tiket:{' '}
+                    <Text style={styles.ownerBold}>{ownerName}</Text>
+                  </Text>
+                </View>
 
-                {/* Code & Visitor */}
+                {/* Dashed Separator with Notches */}
+                <View style={styles.notchRow}>
+                  <View style={styles.notchLeft} />
+                  <View style={styles.ticketDashed} />
+                  <View style={styles.notchRight} />
+                </View>
+
+                {/* Code, Mini QR Preview & CTA */}
                 <View style={styles.ticketFooter}>
-                  <View>
-                    <Text style={styles.ticketCodeLabel}>KODE TIKET</Text>
-                    <Text style={styles.ticketCode}>{ticket.ticket_code}</Text>
-                    {ticket.holder_name ? (
-                      <Text style={styles.holderName}>Pemilik: {ticket.holder_name}</Text>
-                    ) : null}
+                  <View style={styles.footerLeft}>
+                    <Text style={styles.ticketCodeLabel}>Nomor tiket</Text>
+                    <View style={styles.codePill}>
+                      <Text style={styles.ticketCode} selectable>
+                        {ticket.ticket_code}
+                      </Text>
+                    </View>
+                    <View style={styles.qrActionBtn}>
+                      <QrCode size={15} color="#ffffff" style={{ marginRight: 6 }} />
+                      <Text style={styles.qrActionText}>Tampilkan E-Ticket</Text>
+                    </View>
                   </View>
 
-                  <View style={styles.qrActionBtn}>
-                    <QrCode size={18} color={COLORS.primary} style={{ marginRight: 4 }} />
-                    <Text style={styles.qrActionText}>Lihat QR</Text>
+                  <View style={styles.miniQrWrap}>
+                    <View style={[styles.miniQrBox, isInactive && { opacity: 0.4 }]}>
+                      {hasBackendQr ? (
+                        <Image
+                          source={{ uri: ticket.qr_code }}
+                          style={styles.miniQrImg}
+                          resizeMode="contain"
+                        />
+                      ) : (
+                        <QrCode size={58} color={COLORS.text} strokeWidth={1.6} />
+                      )}
+                    </View>
+                    <Text style={styles.miniQrCaption}>
+                      {isUsed ? 'Sudah dipakai' : 'Scan check-in'}
+                    </Text>
                   </View>
                 </View>
               </TouchableOpacity>
@@ -204,7 +289,7 @@ export default function MyTicketsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.background,
+    backgroundColor: COLORS.surface,
   },
   centeredContent: {
     flex: 1,
@@ -248,101 +333,211 @@ const styles = StyleSheet.create({
     color: COLORS.textMuted,
     lineHeight: 18,
   },
+  errorBox: {
+    backgroundColor: COLORS.dangerBg,
+    borderWidth: 1,
+    borderColor: COLORS.dangerBorder,
+    borderRadius: RADIUS.xl,
+    padding: SPACING.lg,
+    alignItems: 'center',
+  },
+  errorText: {
+    fontSize: FONT_SIZE.sm,
+    color: COLORS.danger,
+    fontWeight: '600',
+    textAlign: 'center',
+    marginBottom: SPACING.md,
+  },
+  retryBtn: {
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: COLORS.dangerBorder,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.xs + 2,
+    borderRadius: RADIUS.md,
+  },
+  retryBtnText: {
+    fontSize: FONT_SIZE.xs,
+    fontWeight: '700',
+    color: COLORS.danger,
+  },
   ticketCard: {
     backgroundColor: '#ffffff',
-    borderRadius: RADIUS.xl,
-    padding: SPACING.md,
+    borderRadius: RADIUS.xxl,
+    padding: SPACING.md + 2,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: COLORS.border,
     marginBottom: SPACING.md,
+    overflow: 'hidden',
     ...SHADOWS.sm,
   },
   ticketHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: SPACING.sm,
+    gap: 8,
+    marginBottom: SPACING.sm + 2,
   },
   categoryBadge: {
-    backgroundColor: COLORS.surface,
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: 3,
-    borderRadius: RADIUS.sm,
+    flexShrink: 1,
+    backgroundColor: COLORS.accentLight,
+    paddingHorizontal: SPACING.sm + 2,
+    paddingVertical: 4,
+    borderRadius: RADIUS.full,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: '#bfdbfe',
   },
   categoryBadgeText: {
     fontSize: 10,
     fontWeight: '800',
-    color: COLORS.text,
-    letterSpacing: 0.5,
+    color: COLORS.accent,
+    letterSpacing: 0.4,
   },
   statusPill: {
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: 3,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: SPACING.sm + 2,
+    paddingVertical: 4,
     borderRadius: RADIUS.full,
+    borderWidth: 1,
+  },
+  statusPillActive: {
+    backgroundColor: COLORS.successBg,
+    borderColor: COLORS.successBorder,
+  },
+  statusPillUsed: {
+    backgroundColor: COLORS.slate100,
+    borderColor: COLORS.border,
+  },
+  statusPillDanger: {
+    backgroundColor: COLORS.dangerBg,
+    borderColor: COLORS.dangerBorder,
   },
   statusPillText: {
     fontSize: 10,
     fontWeight: '800',
   },
   eventTitle: {
-    fontSize: FONT_SIZE.base + 1,
+    fontSize: 18,
     fontWeight: '800',
     color: COLORS.text,
-    lineHeight: 22,
-    marginBottom: 6,
+    lineHeight: 24,
+    marginBottom: 8,
   },
   metaRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 4,
+    marginTop: 5,
   },
   metaText: {
-    fontSize: FONT_SIZE.xs,
-    color: COLORS.textMuted,
+    flex: 1,
+    fontSize: FONT_SIZE.xs + 1,
+    color: COLORS.textSecondary,
+  },
+  ownerBold: {
+    fontWeight: '700',
+    color: COLORS.text,
+  },
+  notchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginVertical: SPACING.md,
+    marginHorizontal: -(SPACING.md + 2),
+  },
+  notchLeft: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    marginLeft: -9,
   },
   ticketDashed: {
+    flex: 1,
     height: 1,
     borderWidth: 1,
-    borderColor: COLORS.borderLight,
+    borderColor: COLORS.border,
     borderStyle: 'dashed',
-    marginVertical: SPACING.md,
+    marginHorizontal: 6,
+  },
+  notchRight: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    marginRight: -9,
   },
   ticketFooter: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 12,
+  },
+  footerLeft: {
+    flex: 1,
+    alignItems: 'flex-start',
   },
   ticketCodeLabel: {
-    fontSize: 9,
-    fontWeight: '800',
+    fontSize: 11,
+    fontWeight: '600',
     color: COLORS.textSubtle,
-    letterSpacing: 0.8,
+    marginBottom: 4,
+  },
+  codePill: {
+    backgroundColor: COLORS.slate50,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    marginBottom: 10,
   },
   ticketCode: {
-    fontSize: FONT_SIZE.sm + 1,
-    fontWeight: '900',
+    fontSize: 13,
+    fontWeight: '800',
     color: COLORS.primary,
-    letterSpacing: 1,
-    marginTop: 1,
-  },
-  holderName: {
-    fontSize: 11,
-    color: COLORS.textMuted,
-    marginTop: 2,
+    letterSpacing: 0.8,
   },
   qrActionBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.primaryMuted,
+    backgroundColor: COLORS.primary,
     paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.xs + 2,
-    borderRadius: RADIUS.full,
+    paddingVertical: 8,
+    borderRadius: RADIUS.md,
   },
   qrActionText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: COLORS.primary,
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#ffffff',
+  },
+  miniQrWrap: {
+    alignItems: 'center',
+  },
+  miniQrBox: {
+    width: 82,
+    height: 82,
+    padding: 6,
+    backgroundColor: '#ffffff',
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...SHADOWS.xs,
+  },
+  miniQrImg: {
+    width: '100%',
+    height: '100%',
+  },
+  miniQrCaption: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: COLORS.textMuted,
+    marginTop: 4,
   },
 });

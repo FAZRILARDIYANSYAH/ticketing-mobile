@@ -1,8 +1,8 @@
 import React from 'react';
 import { Tabs } from 'expo-router';
-import { Platform, StyleSheet } from 'react-native';
+import { Platform, StyleSheet, View, Text } from 'react-native';
 import { Home, Compass, Ticket, Receipt, User } from 'lucide-react-native';
-import { COLORS } from '../../../constants/theme';
+import { COLORS, RADIUS } from '../../../constants/theme';
 
 export default function TabsLayout() {
   return (
@@ -10,8 +10,9 @@ export default function TabsLayout() {
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: COLORS.primary,
-        tabBarInactiveTintColor: COLORS.textSubtle,
+        tabBarInactiveTintColor: '#94a3b8',
         tabBarStyle: styles.tabBar,
+        tabBarShowLabel: true,
         tabBarLabelStyle: styles.tabBarLabel,
         tabBarItemStyle: styles.tabBarItem,
       }}
@@ -19,65 +20,100 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Home',
-          tabBarIcon: ({ color, size, focused }) => (
-            <Home
-              size={focused ? 22 : 20}
-              color={color}
-              strokeWidth={focused ? 2.5 : 2}
-            />
+          title: 'Beranda',
+          tabBarLabel: ({ focused }) => (
+            <Text style={[styles.tabBarLabel, focused ? styles.labelActive : styles.labelInactive]}>
+              Beranda
+            </Text>
+          ),
+          tabBarIcon: ({ focused }) => (
+            <View style={[styles.pill, focused && styles.pillActive]}>
+              <Home
+                size={20}
+                color={focused ? COLORS.primary : '#94a3b8'}
+                strokeWidth={focused ? 2.5 : 1.8}
+              />
+            </View>
           ),
         }}
       />
       <Tabs.Screen
         name="explore"
         options={{
-          title: 'Explore',
-          tabBarIcon: ({ color, size, focused }) => (
-            <Compass
-              size={focused ? 22 : 20}
-              color={color}
-              strokeWidth={focused ? 2.5 : 2}
-            />
+          title: 'Eksplor',
+          tabBarLabel: ({ focused }) => (
+            <Text style={[styles.tabBarLabel, focused ? styles.labelActive : styles.labelInactive]}>
+              Eksplor
+            </Text>
+          ),
+          tabBarIcon: ({ focused }) => (
+            <View style={[styles.pill, focused && styles.pillActive]}>
+              <Compass
+                size={20}
+                color={focused ? COLORS.primary : '#94a3b8'}
+                strokeWidth={focused ? 2.5 : 1.8}
+              />
+            </View>
           ),
         }}
       />
       <Tabs.Screen
         name="tickets"
         options={{
-          title: 'My Tickets',
-          tabBarIcon: ({ color, size, focused }) => (
-            <Ticket
-              size={focused ? 22 : 20}
-              color={color}
-              strokeWidth={focused ? 2.5 : 2}
-            />
+          title: 'Tiket',
+          tabBarLabel: ({ focused }) => (
+            <Text style={[styles.tabBarLabel, focused ? styles.labelActive : styles.labelInactive]}>
+              Tiket
+            </Text>
+          ),
+          tabBarIcon: ({ focused }) => (
+            <View style={[styles.pill, focused && styles.pillActive]}>
+              <Ticket
+                size={20}
+                color={focused ? COLORS.primary : '#94a3b8'}
+                strokeWidth={focused ? 2.5 : 1.8}
+              />
+            </View>
           ),
         }}
       />
       <Tabs.Screen
         name="transactions"
         options={{
-          title: 'Transactions',
-          tabBarIcon: ({ color, size, focused }) => (
-            <Receipt
-              size={focused ? 22 : 20}
-              color={color}
-              strokeWidth={focused ? 2.5 : 2}
-            />
+          title: 'Transaksi',
+          tabBarLabel: ({ focused }) => (
+            <Text style={[styles.tabBarLabel, focused ? styles.labelActive : styles.labelInactive]}>
+              Transaksi
+            </Text>
+          ),
+          tabBarIcon: ({ focused }) => (
+            <View style={[styles.pill, focused && styles.pillActive]}>
+              <Receipt
+                size={20}
+                color={focused ? COLORS.primary : '#94a3b8'}
+                strokeWidth={focused ? 2.5 : 1.8}
+              />
+            </View>
           ),
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
-          title: 'Profile',
-          tabBarIcon: ({ color, size, focused }) => (
-            <User
-              size={focused ? 22 : 20}
-              color={color}
-              strokeWidth={focused ? 2.5 : 2}
-            />
+          title: 'Profil',
+          tabBarLabel: ({ focused }) => (
+            <Text style={[styles.tabBarLabel, focused ? styles.labelActive : styles.labelInactive]}>
+              Profil
+            </Text>
+          ),
+          tabBarIcon: ({ focused }) => (
+            <View style={[styles.pill, focused && styles.pillActive]}>
+              <User
+                size={20}
+                color={focused ? COLORS.primary : '#94a3b8'}
+                strokeWidth={focused ? 2.5 : 1.8}
+              />
+            </View>
           ),
         }}
       />
@@ -89,22 +125,42 @@ const styles = StyleSheet.create({
   tabBar: {
     backgroundColor: '#ffffff',
     borderTopWidth: 1,
-    borderTopColor: COLORS.borderLight,
-    height: Platform.OS === 'ios' ? 88 : 64,
-    paddingTop: 8,
-    paddingBottom: Platform.OS === 'ios' ? 28 : 8,
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
+    borderTopColor: '#f1f5f9',
+    height: Platform.OS === 'ios' ? 88 : 66,
+    paddingTop: 6,
+    paddingBottom: Platform.OS === 'ios' ? 26 : 8,
+    elevation: 12,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: -3 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
   },
   tabBarLabel: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontSize: 10,
     marginTop: 2,
+    letterSpacing: 0.2,
+  },
+  labelActive: {
+    color: COLORS.primary,
+    fontWeight: '800',
+  },
+  labelInactive: {
+    color: '#94a3b8',
+    fontWeight: '600',
   },
   tabBarItem: {
     paddingVertical: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pill: {
+    width: 44,
+    height: 28,
+    borderRadius: RADIUS.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pillActive: {
+    backgroundColor: '#e8ecf8',
   },
 });

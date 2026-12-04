@@ -27,11 +27,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         const session = await authService.getSession();
         if (session.token && session.user) {
+          // Validasi jika akun tersimpan bukan role 'user'
+          if (session.user.role && session.user.role !== 'user') {
+            await authService.clearSession();
+            setToken(null);
+            setUser(null);
+            return;
+          }
           setToken(session.token);
           setUser(session.user);
           // Refresh data profil terbaru di latar belakang
           try {
             const freshProfile = await userService.getProfile();
+            if (freshProfile.role && freshProfile.role !== 'user') {
+              await authService.clearSession();
+              setToken(null);
+              setUser(null);
+              return;
+            }
             setUser(freshProfile);
             await authService.saveSession(session.token, freshProfile);
           } catch {
@@ -53,6 +66,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const result = await authService.login(credentials);
       if (result.token && result.user) {
+        if (result.user.role && result.user.role !== 'user') {
+          await authService.clearSession();
+          throw new Error(
+            'Aplikasi mobile TIXGOO khusus untuk pengguna/penonton konser (User). Akun dengan role Admin atau Petugas silakan akses melalui portal web.'
+          );
+        }
         setToken(result.token);
         setUser(result.user);
       } else {

@@ -6,6 +6,8 @@ import {
   ETicketsResponse,
   IssuedTicket,
   Order,
+  OrderDetailResponse,
+  OrderStatusResponse,
 } from '../types';
 
 export const orderService = {
@@ -26,8 +28,8 @@ export const orderService = {
   /**
    * Cek status pesanan & sinkronisasi pembayaran Midtrans
    */
-  async getOrderStatus(orderIdOrInvoice: string): Promise<Order> {
-    const response = await apiClient.get<ApiResponse<Order>>(
+  async getOrderStatus(orderIdOrInvoice: string): Promise<OrderStatusResponse> {
+    const response = await apiClient.get<ApiResponse<OrderStatusResponse>>(
       `/orders/${orderIdOrInvoice}/status`
     );
     if (!response.data.data) {
@@ -37,10 +39,23 @@ export const orderService = {
   },
 
   /**
+   * Ambil detail lengkap order beserta item kategori tiketnya
+   */
+  async getOrderById(orderId: string): Promise<OrderDetailResponse> {
+    const response = await apiClient.get<ApiResponse<OrderDetailResponse>>(
+      `/orders/${orderId}`
+    );
+    if (!response.data.data) {
+      throw new Error(response.data.message || 'Detail pesanan tidak ditemukan');
+    }
+    return response.data.data;
+  },
+
+  /**
    * Simulasi pembayaran Midtrans Sandbox (Testing / UKK Demo)
    */
-  async simulatePayment(orderIdOrInvoice: string): Promise<Order> {
-    const response = await apiClient.post<ApiResponse<Order>>(
+  async simulatePayment(orderIdOrInvoice: string): Promise<any> {
+    const response = await apiClient.post<ApiResponse<any>>(
       `/orders/${orderIdOrInvoice}/simulate-payment`
     );
     if (!response.data.data) {
@@ -67,7 +82,8 @@ export const orderService = {
    */
   async getMyOrders(): Promise<Order[]> {
     const response = await apiClient.get<ApiResponse<Order[]>>('/orders/my');
-    return response.data.data || [];
+    const payload = response.data?.data ?? response.data;
+    return Array.isArray(payload) ? payload : [];
   },
 
   /**
@@ -75,7 +91,8 @@ export const orderService = {
    */
   async getMyTickets(): Promise<IssuedTicket[]> {
     const response = await apiClient.get<ApiResponse<IssuedTicket[]>>('/tickets/my');
-    return response.data.data || [];
+    const payload = response.data?.data ?? response.data;
+    return Array.isArray(payload) ? payload : [];
   },
 };
 

@@ -14,8 +14,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Input } from '../../components/common/Input';
 import { Button } from '../../components/common/Button';
 import { useAuth } from '../../contexts/AuthContext';
-import { COLORS, SPACING, RADIUS, FONT_SIZE } from '../../constants/theme';
-import { LogIn, Mail, Lock, ArrowLeft, AlertCircle } from 'lucide-react-native';
+import { COLORS, SPACING, RADIUS, FONT_SIZE, SHADOWS } from '../../constants/theme';
+import { LogIn, Mail, Lock, AlertCircle } from 'lucide-react-native';
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -51,28 +51,18 @@ export default function LoginScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1 }}
+      style={{ flex: 1, backgroundColor: '#ffffff' }}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <ScrollView
         style={styles.container}
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingTop: insets.top + SPACING.md, paddingBottom: insets.bottom + SPACING.xl },
+          { paddingTop: insets.top + SPACING.lg, paddingBottom: insets.bottom + SPACING.xl },
         ]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Back Button */}
-        <TouchableOpacity
-          style={styles.backBtn}
-          onPress={() => router.back()}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-        >
-          <ArrowLeft size={20} color={COLORS.text} />
-          <Text style={styles.backBtnText}>Kembali</Text>
-        </TouchableOpacity>
-
         {/* Brand Header */}
         <View style={styles.brandContainer}>
           <Image
@@ -80,24 +70,24 @@ export default function LoginScreen() {
             style={styles.logo}
             resizeMode="contain"
           />
-          <Text style={styles.headline}>Selamat Datang!</Text>
+          <Text style={styles.headline}>Masuk ke Akun</Text>
           <Text style={styles.subhead}>
-            Masuk untuk mengakses dompet tiket konser dan riwayat transaksimu.
+            Silakan masuk untuk melanjutkan pemesanan tiket konser Anda.
           </Text>
         </View>
 
         {/* Error Alert Box */}
         {error ? (
           <View style={styles.errorBox}>
-            <AlertCircle size={18} color={COLORS.danger} style={{ marginRight: SPACING.sm }} />
+            <AlertCircle size={17} color={COLORS.danger} style={{ marginRight: SPACING.sm, marginTop: 1 }} />
             <Text style={styles.errorText}>{error}</Text>
           </View>
         ) : null}
 
-        {/* Form Fields */}
+        {/* Form Fields Card */}
         <View style={styles.formCard}>
           <Input
-            label="Email Akun"
+            label="Email"
             placeholder="nama@email.com"
             value={email}
             onChangeText={(t) => {
@@ -122,7 +112,7 @@ export default function LoginScreen() {
           />
 
           <Button
-            title="Masuk Sekarang"
+            title="Masuk"
             onPress={handleLogin}
             loading={loading}
             icon={<LogIn size={18} color="#ffffff" />}
@@ -132,7 +122,7 @@ export default function LoginScreen() {
 
         {/* Link to Register */}
         <View style={styles.footerRow}>
-          <Text style={styles.footerText}>Belum punya akun TIXGOO? </Text>
+          <Text style={styles.footerText}>Belum memiliki akun? </Text>
           <TouchableOpacity onPress={() => router.push('/(auth)/register' as any)}>
             <Text style={styles.registerLink}>Daftar Sekarang</Text>
           </TouchableOpacity>
@@ -148,77 +138,78 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
   },
   scrollContent: {
-    paddingHorizontal: SPACING.lg,
-  },
-  backBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: SPACING.lg,
-    alignSelf: 'flex-start',
-  },
-  backBtnText: {
-    fontSize: FONT_SIZE.xs + 1,
-    fontWeight: '700',
-    color: COLORS.text,
-    marginLeft: 6,
+    paddingHorizontal: SPACING.xl,
+    justifyContent: 'center',
+    flexGrow: 1,
   },
   brandContainer: {
     alignItems: 'center',
     marginBottom: SPACING.xl,
   },
   logo: {
-    width: 140,
-    height: 48,
-    marginBottom: SPACING.md,
+    width: 150,
+    height: 60,
+    marginBottom: SPACING.sm,
   },
   headline: {
-    fontSize: 24,
-    fontWeight: '900',
-    color: COLORS.text,
+    fontSize: 22,
+    fontWeight: '800',
+    color: COLORS.primaryDark,
+    letterSpacing: -0.3,
     marginBottom: 6,
   },
   subhead: {
-    fontSize: FONT_SIZE.xs + 1,
+    fontSize: FONT_SIZE.sm,
     color: COLORS.textMuted,
     textAlign: 'center',
-    lineHeight: 18,
+    lineHeight: 20,
     paddingHorizontal: SPACING.md,
   },
   errorBox: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     backgroundColor: COLORS.dangerBg,
-    borderColor: COLORS.dangerBorder,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
+    borderColor: COLORS.dangerBorder,
     padding: SPACING.md,
-    borderRadius: RADIUS.lg,
     marginBottom: SPACING.md,
   },
   errorText: {
     flex: 1,
     fontSize: FONT_SIZE.xs,
     color: COLORS.danger,
-    fontWeight: '600',
+    lineHeight: 18,
+    fontWeight: '500',
   },
   formCard: {
     backgroundColor: '#ffffff',
+    borderRadius: RADIUS.xl,
+    padding: SPACING.lg,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    marginBottom: SPACING.xl,
+    ...SHADOWS.subtle,
   },
   submitBtn: {
     marginTop: SPACING.sm,
+    height: 48,
+    borderRadius: RADIUS.lg,
+    backgroundColor: COLORS.primary,
   },
   footerRow: {
     flexDirection: 'row',
-    justifyContent: 'center',
     alignItems: 'center',
-    marginTop: SPACING.xl,
+    justifyContent: 'center',
+    paddingBottom: SPACING.md,
   },
   footerText: {
-    fontSize: FONT_SIZE.xs + 1,
+    fontSize: FONT_SIZE.sm,
     color: COLORS.textMuted,
   },
   registerLink: {
-    fontSize: FONT_SIZE.xs + 1,
-    fontWeight: '800',
-    color: COLORS.primary,
+    fontSize: FONT_SIZE.sm,
+    fontWeight: '700',
+    color: '#2563eb',
   },
 });

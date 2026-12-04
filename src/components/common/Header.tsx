@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Image, TouchableOpacity, StyleSheet, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 import { Menu } from 'lucide-react-native';
 import { COLORS, SPACING, RADIUS, SHADOWS } from '../../constants/theme';
 import { useAuth } from '../../contexts/AuthContext';
@@ -19,6 +20,7 @@ export const Header: React.FC<HeaderProps> = ({
   rightAction,
 }) => {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const { user, isAuthenticated } = useAuth();
 
   return (
@@ -41,11 +43,16 @@ export const Header: React.FC<HeaderProps> = ({
               {title}
             </Text>
           ) : (
-            <Image
-              source={require('../../../assets/images/logo-tix.png')}
-              style={styles.logo}
-              resizeMode="contain"
-            />
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => router.push('/(drawer)/(tabs)' as any)}
+            >
+              <Image
+                source={require('../../../assets/images/logo-tix.png')}
+                style={styles.logo}
+                resizeMode="contain"
+              />
+            </TouchableOpacity>
           )}
         </View>
 
@@ -54,11 +61,15 @@ export const Header: React.FC<HeaderProps> = ({
           {rightAction ? (
             rightAction
           ) : isAuthenticated && user ? (
-            <View style={styles.avatarMini}>
+            <TouchableOpacity
+              onPress={() => router.push('/(drawer)/(tabs)/profile' as any)}
+              activeOpacity={0.8}
+              style={styles.avatarMini}
+            >
               <Text style={styles.avatarText}>
                 {user.name ? user.name.slice(0, 1).toUpperCase() : 'U'}
               </Text>
-            </View>
+            </TouchableOpacity>
           ) : (
             <View style={styles.iconButtonEmpty} />
           )}
