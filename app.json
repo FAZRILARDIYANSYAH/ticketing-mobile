@@ -33,6 +33,14 @@
           "imageWidth": 76
         }
       ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Izinkan TixGoo mengakses galeri untuk menyimpan E-Ticket Anda.",
+          "savePhotosPermission": "Izinkan TixGoo menyimpan gambar E-Ticket ke galeri foto Anda.",
+          "granularPermissions": ["photo"]
+        }
+      ],
       "expo-image"
     ],
     "experiments": {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -10,11 +10,11 @@ import {
   PanResponder,
   useWindowDimensions,
 } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowRight, ArrowLeft } from 'lucide-react-native';
+import { useAuth } from '../../contexts/AuthContext';
 import { COLORS, SPACING, RADIUS, FONT_SIZE, SHADOWS } from '../../constants/theme';
 
 interface OnboardingStep {
@@ -52,166 +52,108 @@ export default function OnboardingScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
+  const { completeOnboarding } = useAuth();
 
-  // State untuk splash awal (hanya logo animasi)
-  const [isSplashing, setIsSplashing] = useState(true);
   const [currentStep, setCurrentStep] = useState(0);
-  const currentStepRef = useRef(0);
+  const [navigating, setNavigating] = useState(false);
 
-  // Animasi Splash Logo
-  const splashLogoOpacity = useRef(new Animated.Value(0)).current;
-  const splashLogoScale = useRef(new Animated.Value(0.85)).current;
-  const splashContainerOpacity = useRef(new Animated.Value(1)).current;
+  // Animasi Pergantian Langkah Onboarding (pakai lazy state agar aman untuk React Compiler)
+  const [stepFadeAnim] = useState(() => new Animated.Value(0));
+  const [stepSlideXAnim] = useState(() => new Animated.Value(20));
+  const [imageScaleAnim] = useState(() => new Animated.Value(0.95));
 
-  // Animasi Pergantian Langkah Onboarding
-  const stepFadeAnim = useRef(new Animated.Value(1)).current;
-  const stepSlideXAnim = useRef(new Animated.Value(0)).current;
-  const imageScaleAnim = useRef(new Animated.Value(1)).current;
+  const runStepAnimation = useCallback(
+    (direction: 1 | -1 = 1) => {
+      stepFadeAnim.setValue(0);
+      stepSlideXAnim.setValue(direction * 24);
+      imageScaleAnim.setValue(0.94);
 
-  const runStepAnimation = useCallback((direction: 1 | -1 = 1) => {
-    stepFadeAnim.setValue(0);
-    stepSlideXAnim.setValue(direction * 24);
-    imageScaleAnim.setValue(0.94);
-
-    Animated.parallel([
-      Animated.timing(stepFadeAnim, {
-        toValue: 1,
-        duration: 320,
-        useNativeDriver: true,
-      }),
-      Animated.timing(stepSlideXAnim, {
-        toValue: 0,
-        duration: 320,
-        useNativeDriver: true,
-      }),
-      Animated.spring(imageScaleAnim, {
-        toValue: 1,
-        friction: 7,
-        tension: 45,
-        useNativeDriver: true,
-      }),
-    ]).start();
-  }, [imageScaleAnim, stepFadeAnim, stepSlideXAnim]);
+      Animated.parallel([
+        Animated.timing(stepFadeAnim, {
+          toValue: 1,
+          duration: 300,
+          useNativeDriver: true,
+        }),
+        Animated.timing(stepSlideXAnim, {
+          toValue: 0,
+          duration: 300,
+          useNativeDriver: true,
+        }),
+        Animated.spring(imageScaleAnim, {
+          toValue: 1,
+          friction: 7,
+          tension: 45,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    },
+    [imageScaleAnim, stepFadeAnim, stepSlideXAnim]
+  );
 
   useEffect(() => {
-    currentStepRef.current = currentStep;
-  }, [currentStep]);
-
-  useEffect(() => {
-    // 1. Munculkan animasi logo splash awal
-    Animated.parallel([
-      Animated.timing(splashLogoOpacity, {
-        toValue: 1,
-        duration: 800,
-        useNativeDriver: true,
-      }),
-      Animated.spring(splashLogoScale, {
-        toValue: 1,
-        friction: 6,
-        tension: 40,
-        useNativeDriver: true,
-      }),
-    ]).start();
-
-    // 2. Setelah 1.8 detik, fade out splash logo lalu tampilkan langkah-langkah onboarding
-    const splashTimer = setTimeout(() => {
-      Animated.timing(splashContainerOpacity, {
-        toValue: 0,
-        duration: 400,
-        useNativeDriver: true,
-      }).start(() => {
-        setIsSplashing(false);
-        runStepAnimation(1);
-      });
-    }, 1800);
-
-    return () => clearTimeout(splashTimer);
-  }, [runStepAnimation, splashContainerOpacity, splashLogoOpacity, splashLogoScale]);
+    runStepAnimation(1);
+  }, [runStepAnimation]);
 
   const goToLogin = useCallback(async () => {
+    if (navigating) return;
+    setNavigating(true);
     try {
-      await AsyncStorage.setItem('@tixgoo_onboarding_done', 'true');
-    } catch {}
-    router.replace('/(auth)/login' as any);
-  }, [router]);
+      await completeOnboarding();
+      router.replace('/(auth)/login' as any);
+    } finally {
+      setNavigating(false);
+    }
+  }, [completeOnboarding, navigating, router]);
 
   const goToStep = useCallback(
     (nextIndex: number) => {
-      if (nextIndex < 0 || nextIndex >= STEPS.length || nextIndex === currentStepRef.current) {
+      if (nextIndex < 0 || nextIndex >= STEPS.length || nextIndex === currentStep) {
         return;
       }
-      const direction: 1 | -1 = nextIndex > currentStepRef.current ? 1 : -1;
-      currentStepRef.current = nextIndex;
+      const direction: 1 | -1 = nextIndex > currentStep ? 1 : -1;
       setCurrentStep(nextIndex);
       runStepAnimation(direction);
     },
-    [runStepAnimation],
+    [currentStep, runStepAnimation]
   );
 
   const handleNext = useCallback(() => {
-    if (currentStepRef.current < STEPS.length - 1) {
-      goToStep(currentStepRef.current + 1);
+    if (currentStep < STEPS.length - 1) {
+      goToStep(currentStep + 1);
     } else {
       goToLogin();
     }
-  }, [goToLogin, goToStep]);
+  }, [currentStep, goToLogin, goToStep]);
 
   const handlePrev = useCallback(() => {
-    if (currentStepRef.current > 0) {
-      goToStep(currentStepRef.current - 1);
+    if (currentStep > 0) {
+      goToStep(currentStep - 1);
     }
-  }, [goToStep]);
+  }, [currentStep, goToStep]);
 
-  const panResponder = useRef(
-    PanResponder.create({
-      onMoveShouldSetPanResponder: (_, gestureState) =>
-        Math.abs(gestureState.dx) > 16 && Math.abs(gestureState.dx) > Math.abs(gestureState.dy) * 1.4,
-      onPanResponderRelease: (_, gestureState) => {
-        if (gestureState.dx < -45 && currentStepRef.current < STEPS.length - 1) {
-          goToStep(currentStepRef.current + 1);
-        } else if (gestureState.dx > 45 && currentStepRef.current > 0) {
-          goToStep(currentStepRef.current - 1);
-        }
-      },
-    }),
-  ).current;
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_, gestureState) =>
+          Math.abs(gestureState.dx) > 16 &&
+          Math.abs(gestureState.dx) > Math.abs(gestureState.dy) * 1.4,
+        onPanResponderRelease: (_, gestureState) => {
+          if (gestureState.dx < -45 && currentStep < STEPS.length - 1) {
+            goToStep(currentStep + 1);
+          } else if (gestureState.dx > 45 && currentStep > 0) {
+            goToStep(currentStep - 1);
+          }
+        },
+      }),
+    [currentStep, goToStep]
+  );
 
   const isLastStep = currentStep === STEPS.length - 1;
   const stepData = STEPS[currentStep];
 
-  // Ukuran ilustrasi responsif mengikuti layar mobile
   const illustrationWidth = Math.min(width - SPACING.xl * 2, 310);
   const illustrationHeight = Math.min(Math.max(height * 0.34, 210), 275);
 
-  // ==========================================
-  // VIEW 1: SPLASH LOGO ANIMASI AWAL
-  // ==========================================
-  if (isSplashing) {
-    return (
-      <Animated.View style={[styles.splashContainer, { opacity: splashContainerOpacity }]}>
-        <StatusBar style="dark" />
-        <Animated.View
-          style={[
-            styles.splashLogoBox,
-            {
-              opacity: splashLogoOpacity,
-              transform: [{ scale: splashLogoScale }],
-            },
-          ]}
-        >
-          <Image
-            source={require('../../../assets/images/logo-tix.png')}
-            style={styles.splashLogo}
-            resizeMode="contain"
-          />
-        </Animated.View>
-      </Animated.View>
-    );
-  }
-
-  // ==========================================
-  // VIEW 2: LANGKAH ONBOARDING BERSIH & ANIMATIF
-  // ==========================================
   return (
     <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <StatusBar style="dark" />
@@ -230,6 +172,7 @@ export default function OnboardingScreen() {
           <TouchableOpacity
             style={styles.skipBtn}
             onPress={goToLogin}
+            disabled={navigating}
             activeOpacity={0.7}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
@@ -240,7 +183,7 @@ export default function OnboardingScreen() {
         )}
       </View>
 
-      {/* Main Step Content with Illustration & Smooth Animation */}
+      {/* Main Step Content */}
       <View style={styles.contentBody} {...panResponder.panHandlers}>
         <Animated.View
           style={[
@@ -251,7 +194,6 @@ export default function OnboardingScreen() {
             },
           ]}
         >
-          {/* Illustration Container */}
           <Animated.View
             style={[
               styles.illustrationWrapper,
@@ -269,7 +211,6 @@ export default function OnboardingScreen() {
             />
           </Animated.View>
 
-          {/* Text Block */}
           <View style={styles.textBlock}>
             <View style={styles.badgePill}>
               <Text style={styles.badgeText}>{stepData.badge}</Text>
@@ -283,7 +224,6 @@ export default function OnboardingScreen() {
 
       {/* Bottom Navigation Controls */}
       <View style={styles.footer}>
-        {/* Pagination Dots */}
         <View style={styles.paginationDots}>
           {STEPS.map((_, index) => {
             const isActive = index === currentStep;
@@ -292,16 +232,12 @@ export default function OnboardingScreen() {
                 key={index}
                 onPress={() => goToStep(index)}
                 hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-                style={[
-                  styles.dot,
-                  isActive ? styles.dotActive : styles.dotInactive,
-                ]}
+                style={[styles.dot, isActive ? styles.dotActive : styles.dotInactive]}
               />
             );
           })}
         </View>
 
-        {/* Buttons Row */}
         <View style={styles.buttonRow}>
           {currentStep > 0 && (
             <TouchableOpacity
@@ -316,6 +252,7 @@ export default function OnboardingScreen() {
           <TouchableOpacity
             style={[styles.nextBtn, currentStep === 0 && styles.nextBtnFull]}
             onPress={handleNext}
+            disabled={navigating}
             activeOpacity={0.88}
           >
             <Text style={styles.nextBtnText}>
@@ -330,23 +267,6 @@ export default function OnboardingScreen() {
 }
 
 const styles = StyleSheet.create({
-  // Splash Screen Styles
-  splashContainer: {
-    flex: 1,
-    backgroundColor: COLORS.background,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  splashLogoBox: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  splashLogo: {
-    width: 220,
-    height: 90,
-  },
-
-  // Onboarding Screen Styles
   container: {
     flex: 1,
     backgroundColor: COLORS.background,

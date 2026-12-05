@@ -1,10 +1,19 @@
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import React, { useEffect } from 'react';
-import { Stack, useRouter, useSegments, useRootNavigationState } from 'expo-router';
+import React, { useEffect, useRef } from 'react';
+import {
+  Stack,
+  useRouter,
+  useSegments,
+  useRootNavigationState,
+} from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { View, Image, ActivityIndicator, StyleSheet } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  View,
+  Image,
+  ActivityIndicator,
+  StyleSheet,
+} from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
 import { AuthProvider, useAuth } from '../contexts/AuthContext';
 import { COLORS } from '../constants/theme';
@@ -12,40 +21,77 @@ import { COLORS } from '../constants/theme';
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function RootNavigator() {
-  const { user, isAuthenticated, isLoading } = useAuth();
+  const {
+    user,
+    isAuthenticated,
+    isLoading,
+    hasCompletedOnboarding,
+  } = useAuth();
   const segments = useSegments();
   const router = useRouter();
   const rootNavigationState = useRootNavigationState();
+  const splashHiddenRef = useRef(false);
 
+  const hideSplashOnce = () => {
+    if (!splashHiddenRef.current) {
+      splashHiddenRef.current = true;
+      SplashScreen.hideAsync().catch(() => {});
+    }
+  };
+
+  // Safety fallback agar native splash screen tidak pernah nyangkut
   useEffect(() => {
-    // Sembunyikan native splash screen setelah aplikasi dimuat
-    SplashScreen.hideAsync().catch(() => {});
+    const fallbackTimer = setTimeout(() => {
+      hideSplashOnce();
+    }, 2500);
+    return () => clearTimeout(fallbackTimer);
   }, []);
 
   useEffect(() => {
     if (!rootNavigationState?.key || isLoading) return;
 
     const inAuthGroup = segments[0] === '(auth)';
-    const isAllowedUser = Boolean(isAuthenticated && user && user.role === 'user');
+    const currentAuthScreen = inAuthGroup ? segments[1] : undefined;
+    const isAllowedUser = Boolean(
+      isAuthenticated && user && user.role === 'user'
+    );
 
-    if (!isAllowedUser && !inAuthGroup) {
-      // Jika belum login: arahkan ke login jika sudah pernah onboarding, atau ke onboarding jika pertama kali
-      AsyncStorage.getItem('@tixgoo_onboarding_done')
-        .then((seen) => {
-          if (seen === 'true') {
-            router.replace('/(auth)/login' as any);
-          } else {
-            router.replace('/(auth)/onboarding' as any);
-          }
-        })
-        .catch(() => {
-          router.replace('/(auth)/login' as any);
-        });
-    } else if (isAllowedUser && inAuthGroup) {
-      // Sudah login sebagai user: Alihkan ke main tabs
-      router.replace('/(drawer)/(tabs)' as any);
+    // 1. Sudah login sebagai user -> arahkan keluar dari grup (auth) menuju halaman utama
+    if (isAllowedUser) {
+      if (inAuthGroup) {
+        router.replace('/(drawer)/(tabs)' as any);
+        return;
+      }
+      hideSplashOnce();
+      return;
     }
-  }, [isAuthenticated, user, isLoading, segments, rootNavigationState?.key, router]);
+
+    // 2. Belum login & onboarding belum selesai -> paksa tampilkan halaman onboarding
+    if (!hasCompletedOnboarding) {
+      if (currentAuthScreen !== 'onboarding') {
+        router.replace('/(auth)/onboarding' as any);
+        return;
+      }
+      hideSplashOnce();
+      return;
+    }
+
+    // 3. Belum login & onboarding sudah selesai -> arahkan ke login (kecuali sedang di login/register)
+    if (!inAuthGroup || currentAuthScreen === 'onboarding') {
+      router.replace('/(auth)/login' as any);
+      return;
+    }
+
+    hideSplashOnce();
+  }, [
+    isAuthenticated,
+    user,
+    isLoading,
+    hasCompletedOnboarding,
+    segments,
+    rootNavigationState?.key,
+    router,
+  ]);
 
   if (isLoading) {
     return (
@@ -55,7 +101,11 @@ function RootNavigator() {
           style={styles.splashLogo}
           resizeMode="contain"
         />
-        <ActivityIndicator size="small" color={COLORS.primary} style={{ marginTop: 24 }} />
+        <ActivityIndicator
+          size="small"
+          color={COLORS.primary}
+          style={{ marginTop: 24 }}
+        />
       </View>
     );
   }

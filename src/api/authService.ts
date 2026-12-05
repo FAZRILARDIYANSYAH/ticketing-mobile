@@ -1,5 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { apiClient, TOKEN_STORAGE_KEY, USER_STORAGE_KEY } from './client';
+import {
+  apiClient,
+  TOKEN_STORAGE_KEY,
+  USER_STORAGE_KEY,
+  ONBOARDING_STORAGE_KEY,
+} from './client';
 import { AuthResponse, User } from '../types';
 
 export interface LoginPayload {
@@ -19,18 +24,31 @@ export const authService = {
    * Login pengguna dengan email & password
    */
   async login(payload: LoginPayload): Promise<AuthResponse> {
-    const response = await apiClient.post<AuthResponse>('/auth/login', payload);
+    const response = await apiClient.post<AuthResponse>('/auth/login', {
+      email: payload.email.trim(),
+      password: payload.password,
+    });
     const data = response.data;
 
-    if (data.success && data.token && data.user) {
-      // Validasi ketat: Login mobile hanya boleh sebagai 'user'
-      if (data.user.role && data.user.role !== 'user') {
-        throw new Error(
-          'Aplikasi mobile TIXGOO khusus untuk pengguna/penonton konser (User). Akun dengan role Admin atau Petugas silakan akses melalui portal web.'
-        );
-      }
-      await authService.saveSession(data.token, data.user);
+    if (!data?.success || !data?.token || !data?.user) {
+      throw new Error(data?.message || 'Login gagal, respons server tidak lengkap.');
     }
+
+    // Validasi ketat: Login mobile hanya boleh sebagai 'user'
+    if (data.user.role && data.user.role !== 'user') {
+      throw new Error(
+        'Aplikasi mobile TIXGOO khusus untuk pengguna/penonton konser (User). Akun dengan role Admin atau Petugas silakan akses melalui portal web.'
+      );
+    }
+
+    await authService.saveSession(data.token, data.user);
+
+    // Pastikan session benar-benar tersimpan dan bisa dibaca kembali dari AsyncStorage
+    const persisted = await authService.getSession();
+    if (!persisted.token || !persisted.user) {
+      throw new Error('Gagal menyimpan sesi login ke penyimpanan perangkat.');
+    }
+
     return data;
   },
 
@@ -38,7 +56,12 @@ export const authService = {
    * Registrasi akun pembeli baru
    */
   async register(payload: RegisterPayload): Promise<AuthResponse> {
-    const response = await apiClient.post<AuthResponse>('/auth/register', payload);
+    const response = await apiClient.post<AuthResponse>('/auth/register', {
+      name: payload.name.trim(),
+      email: payload.email.trim(),
+      phone: payload.phone?.trim() || undefined,
+      password: payload.password,
+    });
     return response.data;
   },
 
@@ -80,6 +103,25 @@ export const authService = {
     }
 
     return { token, user };
+  },
+
+  /**
+   * Cek apakah onboarding sudah pernah diselesaikan
+   */
+  async getOnboardingDone(): Promise<boolean> {
+    try {
+      const val = await AsyncStorage.getItem(ONBOARDING_STORAGE_KEY);
+      return val === 'true';
+    } catch {
+      return false;
+    }
+  },
+
+  /**
+   * Tandai onboarding selesai di AsyncStorage
+   */
+  async setOnboardingDone(): Promise<void> {
+    await AsyncStorage.setItem(ONBOARDING_STORAGE_KEY, 'true');
   },
 };
 

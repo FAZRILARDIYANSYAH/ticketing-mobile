@@ -1,62 +1,96 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  View,
-  Text,
-  Image,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
+  Alert,
+  Linking,
+  Platform,
   RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { orderService } from '../../api/orderService';
-import { useAuth } from '../../contexts/AuthContext';
-import { IssuedTicket } from '../../types';
-import { LoadingSpinner } from '../../components/common/LoadingSpinner';
-import { EmptyState } from '../../components/common/EmptyState';
-import { Button } from '../../components/common/Button';
-import { COLORS, SPACING, RADIUS, FONT_SIZE, SHADOWS } from '../../constants/theme';
-import { formatDate, formatTime } from '../../utils/date';
+import * as MediaLibrary from 'expo-media-library';
+import ViewShot, { captureRef, releaseCapture, ViewShotRef } from 'react-native-view-shot';
 import {
-  ArrowLeft,
-  Calendar,
-  MapPin,
-  QrCode,
-  ShieldCheck,
-  Sparkles,
-  User,
-  Receipt,
   AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  Download,
 } from 'lucide-react-native';
+import { eventService } from '../../api/eventService';
+import { orderService } from '../../api/orderService';
+import { Button } from '../../components/common/Button';
+import { EmptyState } from '../../components/common/EmptyState';
+import { LoadingSpinner } from '../../components/common/LoadingSpinner';
+import { ETicketPass } from '../../components/tickets/ETicketPass';
+import { COLORS, FONT_SIZE, RADIUS, SPACING } from '../../constants/theme';
+import { useAuth } from '../../contexts/AuthContext';
+import { Artist, IssuedTicket } from '../../types';
+
+interface DownloadFeedback {
+  type: 'success' | 'error';
+  message: string;
+}
 
 export default function TicketDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
+  const ticketPassRef = useRef<ViewShotRef | null>(null);
 
   const [ticket, setTicket] = useState<IssuedTicket | null>(null);
+  const [artists, setArtists] = useState<Artist[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState(false);
+  const [feedback, setFeedback] = useState<DownloadFeedback | null>(null);
 
-  const fetchTicket = useCallback(async (silent = false) => {
-    if (!id) return;
-    try {
-      if (!silent) setLoading(true);
-      const res = await orderService.getMyTickets();
-      const list: IssuedTicket[] = Array.isArray(res) ? res : [];
-      const match = list.find(
-        (t: IssuedTicket) => t.ticket_code === id || t.id === id
-      );
-      setTicket(match || null);
-    } catch (err) {
-      console.warn('[TicketDetailScreen] Error:', err);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [id]);
+  const fetchTicket = useCallback(
+    async (silent = false) => {
+      if (!id) {
+        setLoading(false);
+        return;
+      }
+
+      try {
+        if (!silent) {
+          setLoading(true);
+        }
+        setLoadError(null);
+
+        const res = await orderService.getMyTickets();
+        const list: IssuedTicket[] = Array.isArray(res) ? res : [];
+        const match =
+          list.find((t: IssuedTicket) => t.ticket_code === id || t.id === id) ||
+          null;
+
+        setTicket(match);
+
+        if (match?.event_id) {
+          const eventArtists = await eventService
+            .getEventArtists(match.event_id)
+            .catch(() => []);
+          setArtists(Array.isArray(eventArtists) ? eventArtists : []);
+        } else {
+          setArtists([]);
+        }
+      } catch (err) {
+        console.warn('[TicketDetailScreen] Error:', err);
+        setLoadError(
+          'Gagal memuat detail e-ticket. Periksa koneksi internet Anda lalu coba lagi.'
+        );
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [id]
+  );
 
   useEffect(() => {
     fetchTicket();
@@ -75,10 +109,152 @@ export default function TicketDetailScreen() {
     }
   };
 
+  const ensureGalleryPermission = async (): Promise<boolean> => {
+    try {
+      // Gunakan writeOnly=true tanpa granular ['photo'] agar tidak meminta izin baca galeri
+      // dan tetap kompatibel dengan Scoped Storage di Android / Expo Go.
+      let permission = await MediaLibrary.getPermissionsAsync(true);
+
+      if (permission.granted) {
+        return true;
+      }
+
+      if (permission.canAskAgain) {
+        permission = await MediaLibrary.requestPermissionsAsync(true);
+        if (permission.granted) {
+          return true;
+        }
+      }
+
+      if (!permission.canAskAgain) {
+        Alert.alert(
+          'Izin Galeri Dibutuhkan',
+          'TixGoo memerlukan izin penyimpanan foto agar e-ticket dapat disimpan ke galeri perangkat Anda. Aktifkan izin melalui Pengaturan.',
+          [
+            { text: 'Batal', style: 'cancel' },
+            {
+              text: 'Buka Pengaturan',
+              onPress: () => {
+                Linking.openSettings().catch(() => {});
+              },
+            },
+          ]
+        );
+      } else {
+        Alert.alert(
+          'Izin Ditolak',
+          'E-Ticket tidak dapat disimpan tanpa izin akses penyimpanan foto.'
+        );
+      }
+
+      return false;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      // Di Android 11+, Scoped Storage (MediaLibrary.Asset.create) dapat menyimpan gambar ke MediaStore
+      // meski Expo Go menolak pengecekan izin media-library.
+      if (
+        Platform.OS === 'android' &&
+        (msg.includes('Expo Go') || msg.includes('development build'))
+      ) {
+        return true;
+      }
+      throw err;
+    }
+  };
+
+  const handleDownloadTicket = async () => {
+    if (!ticket || downloading) return;
+
+    if (Platform.OS === 'web') {
+      const msg =
+        'Fitur simpan otomatis ke galeri hanya tersedia di aplikasi perangkat Android atau iOS.';
+      setFeedback({ type: 'error', message: msg });
+      Alert.alert('Tidak Didukung di Web', msg);
+      return;
+    }
+
+    setDownloading(true);
+    setFeedback(null);
+    let capturedUri: string | null = null;
+
+    try {
+      const hasPermission = await ensureGalleryPermission();
+      if (!hasPermission) {
+        setFeedback({
+          type: 'error',
+          message:
+            'Izin penyimpanan foto diperlukan untuk menyimpan e-ticket ke galeri.',
+        });
+        return;
+      }
+
+      if (!ticketPassRef.current) {
+        throw new Error('Komponen e-ticket belum siap untuk diambil gambarnya.');
+      }
+
+      const safeCode = (ticket.ticket_code || ticket.id || 'ticket').replace(
+        /[^a-zA-Z0-9_-]/g,
+        ''
+      );
+
+      capturedUri = await captureRef(ticketPassRef, {
+        format: 'png',
+        quality: 1,
+        result: 'tmpfile',
+        fileName: `TixGoo-${safeCode}`,
+      });
+
+      await MediaLibrary.Asset.create(capturedUri);
+
+      setFeedback({
+        type: 'success',
+        message: 'E-Ticket berhasil disimpan ke galeri foto perangkat Anda.',
+      });
+      Alert.alert(
+        'E-Ticket Tersimpan',
+        'E-Ticket resolusi tinggi berhasil disimpan ke galeri foto perangkat Anda.'
+      );
+    } catch (err) {
+      console.warn('[TicketDetailScreen] Download error:', err);
+      const errMsg = err instanceof Error ? err.message : '';
+      const isLegacyWriteDenied = errMsg.includes('WRITE_EXTERNAL_STORAGE');
+      const userMessage = isLegacyWriteDenied
+        ? 'Perangkat Android lama membutuhkan izin penyimpanan pada development build untuk menyimpan ke galeri.'
+        : 'Gagal menyimpan e-ticket ke galeri. Silakan coba kembali.';
+      setFeedback({
+        type: 'error',
+        message: userMessage,
+      });
+      Alert.alert('Gagal Mengunduh', userMessage);
+    } finally {
+      if (capturedUri) {
+        try {
+          releaseCapture(capturedUri);
+        } catch {
+          // Abaikan kegagalan pembersihan file sementara
+        }
+      }
+      setDownloading(false);
+    }
+  };
+
   if (loading) {
     return (
       <View style={[styles.container, styles.centered]}>
         <LoadingSpinner message="Menyiapkan E-Ticket resmi..." />
+      </View>
+    );
+  }
+
+  if (loadError && !ticket) {
+    return (
+      <View style={[styles.container, styles.centered]}>
+        <EmptyState
+          title="Gagal Memuat E-Ticket"
+          description={loadError}
+          actionTitle="Coba Lagi"
+          onActionPress={() => fetchTicket()}
+        />
       </View>
     );
   }
@@ -96,44 +272,20 @@ export default function TicketDetailScreen() {
     );
   }
 
-  const isUsed = ticket.status === 'used';
-  const isExpired = ticket.status === 'expired';
-  const isCancelled = ticket.status === 'cancelled';
-  const isInactive = isUsed || isExpired || isCancelled;
-
-  const categoryLabel =
-    ticket.ticket_category || ticket.category_name || 'Tiket Konser';
-  const ownerName =
-    ticket.owner_name || ticket.holder_name || user?.name || 'Pengunjung Konser';
-  const venueLabel = ticket.venue
-    ? ticket.city
-      ? `${ticket.venue}, ${ticket.city}`
-      : ticket.venue
-    : ticket.city || 'Venue Konser Utama';
-  const dateLabel = `${formatDate(ticket.event_date)}${
-    ticket.event_time ? ` · ${formatTime(ticket.event_time)}` : ''
-  }`;
-  const hasBackendQr = Boolean(
-    ticket.qr_code && ticket.qr_code.startsWith('data:image')
-  );
-
-  const statusText = isUsed
-    ? 'SUDAH DIGUNAKAN'
-    : isExpired
-    ? 'KEDALUWARSA'
-    : isCancelled
-    ? 'DIBATALKAN'
-    : 'TIKET VALID';
-
   return (
     <View style={styles.container}>
-      {/* App Bar */}
+      {/* Compact Header Bar */}
       <View style={[styles.navBar, { paddingTop: insets.top + SPACING.xs }]}>
-        <TouchableOpacity style={styles.backBtn} onPress={handleSafeBack}>
+        <TouchableOpacity
+          style={styles.backBtn}
+          onPress={handleSafeBack}
+          accessibilityRole="button"
+          accessibilityLabel="Kembali"
+        >
           <ArrowLeft size={20} color={COLORS.text} />
         </TouchableOpacity>
-        <Text style={styles.navTitle}>E-Ticket Konser Resmi</Text>
-        <View style={{ width: 36 }} />
+        <Text style={styles.navTitle}>E-Ticket</Text>
+        <View style={styles.navSpacer} />
       </View>
 
       <ScrollView
@@ -152,171 +304,79 @@ export default function TicketDetailScreen() {
           />
         }
       >
-        {/* Ticket Outer Container */}
-        <View style={styles.ticketCard}>
-          {/* Ticket Header */}
-          <View style={styles.ticketCardHeader}>
-            <View style={styles.ticketTagRow}>
-              <View style={styles.verifiedTag}>
-                <Sparkles size={11} color="#ffffff" style={{ marginRight: 4 }} />
-                <Text style={styles.verifiedTagText}>OFFICIAL E-TICKET</Text>
-              </View>
-              <View
-                style={[
-                  styles.statusChip,
-                  isUsed
-                    ? styles.statusChipUsed
-                    : isInactive
-                    ? styles.statusChipDanger
-                    : styles.statusChipActive,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.statusChipText,
-                    isUsed
-                      ? { color: COLORS.textMuted }
-                      : isInactive
-                      ? { color: COLORS.danger }
-                      : { color: COLORS.success },
-                  ]}
-                >
-                  {statusText}
-                </Text>
-              </View>
-            </View>
+        {/* Snapshot Wrapper for High-Resolution PNG Export */}
+        <ViewShot
+          ref={ticketPassRef}
+          style={styles.captureFrame}
+        >
+          <ETicketPass
+            ticket={ticket}
+            fallbackOwnerName={user?.name}
+            artists={artists}
+          />
+        </ViewShot>
 
-            <Text style={styles.eventTitle}>
-              {ticket.event_name || 'Konser Musik Live'}
-            </Text>
-            <View style={styles.categoryBadge}>
-              <Text style={styles.categoryBadgeText}>
-                {categoryLabel.toUpperCase()}
-              </Text>
-            </View>
-          </View>
-
-          {/* Event Metadata */}
-          <View style={styles.metaSection}>
-            <View style={styles.metaRow}>
-              <Calendar size={16} color={COLORS.accent} style={styles.metaIcon} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.metaLabel}>TANGGAL & WAKTU</Text>
-                <Text style={styles.metaVal}>{dateLabel}</Text>
-              </View>
-            </View>
-
-            <View style={styles.metaRow}>
-              <MapPin size={16} color={COLORS.danger} style={styles.metaIcon} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.metaLabel}>VENUE & LOKASI</Text>
-                <Text style={styles.metaVal}>{venueLabel}</Text>
-              </View>
-            </View>
-
-            <View style={styles.metaRow}>
-              <User size={16} color={COLORS.primary} style={styles.metaIcon} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.metaLabel}>PEMILIK TIKET</Text>
-                <Text style={styles.metaVal}>{ownerName}</Text>
-              </View>
-            </View>
-
-            {ticket.invoice_code ? (
-              <View style={styles.metaRow}>
-                <Receipt size={16} color={COLORS.textMuted} style={styles.metaIcon} />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.metaLabel}>NO. INVOICE</Text>
-                  <Text style={styles.metaVal} selectable>
-                    #{ticket.invoice_code}
-                  </Text>
-                </View>
-              </View>
-            ) : null}
-          </View>
-
-          {/* Ticket Perforation / Notch */}
-          <View style={styles.notchContainer}>
-            <View style={styles.leftNotch} />
-            <View style={styles.dashedDivider} />
-            <View style={styles.rightNotch} />
-          </View>
-
-          {/* QR Code Section */}
-          <View style={styles.qrSection}>
-            <Text style={styles.qrHint}>
-              {isUsed
-                ? 'Tiket ini sudah dipakai saat check-in'
-                : 'Tunjukkan QR Code kepada petugas di pintu masuk'}
-            </Text>
-
-            <View style={[styles.qrBox, isInactive && { opacity: 0.45 }]}>
-              {hasBackendQr ? (
-                <Image
-                  source={{ uri: ticket.qr_code }}
-                  style={styles.qrImage}
-                  resizeMode="contain"
-                />
-              ) : (
-                <View style={styles.qrFallbackBox}>
-                  <QrCode size={150} color={COLORS.text} strokeWidth={1.5} />
-                  <Text style={styles.qrFallbackNote}>
-                    Gunakan kode tiket di bawah untuk validasi
-                  </Text>
-                </View>
-              )}
-            </View>
-
-            <Text style={styles.codeLabel}>NOMOR TIKET</Text>
-            <View style={styles.codePill}>
-              <Text style={styles.codeText} selectable>
-                {ticket.ticket_code}
-              </Text>
-            </View>
-
-            <View
+        {/* Inline Download Feedback Banner */}
+        {feedback && (
+          <View
+            style={[
+              styles.feedbackBanner,
+              feedback.type === 'success'
+                ? styles.feedbackSuccess
+                : styles.feedbackError,
+            ]}
+          >
+            {feedback.type === 'success' ? (
+              <CheckCircle2
+                size={18}
+                color={COLORS.success}
+                style={styles.feedbackIcon}
+              />
+            ) : (
+              <AlertCircle
+                size={18}
+                color={COLORS.danger}
+                style={styles.feedbackIcon}
+              />
+            )}
+            <Text
               style={[
-                styles.noticeBox,
-                isInactive && {
-                  backgroundColor: COLORS.slate100,
-                  borderColor: COLORS.border,
-                },
+                styles.feedbackText,
+                feedback.type === 'success'
+                  ? styles.feedbackTextSuccess
+                  : styles.feedbackTextError,
               ]}
             >
-              {isInactive ? (
-                <AlertCircle
-                  size={16}
-                  color={COLORS.textMuted}
-                  style={{ marginRight: 8 }}
-                />
-              ) : (
-                <ShieldCheck
-                  size={16}
-                  color={COLORS.success}
-                  style={{ marginRight: 8 }}
-                />
-              )}
-              <Text
-                style={[
-                  styles.noticeText,
-                  isInactive && { color: COLORS.textMuted },
-                ]}
-              >
-                {isUsed
-                  ? 'Tiket ini telah divalidasi dan sudah digunakan untuk check-in di venue.'
-                  : 'Satu kode QR hanya berlaku untuk 1 kali pemindaian check-in masuk venue resmi.'}
-              </Text>
-            </View>
+              {feedback.message}
+            </Text>
           </View>
-        </View>
+        )}
 
-        {/* Back Action */}
-        <Button
-          title="Kembali ke Tiket Saya"
-          onPress={handleSafeBack}
-          variant="outline"
-          style={{ marginTop: SPACING.lg, width: '100%' }}
-        />
+        {/* Primary Download & Navigation Actions */}
+        <View style={styles.actionsSection}>
+          <Button
+            title={
+              downloading ? 'Menyimpan E-Ticket...' : 'Download E-Ticket'
+            }
+            onPress={handleDownloadTicket}
+            isLoading={downloading}
+            disabled={downloading}
+            size="lg"
+            icon={<Download size={18} color="#ffffff" />}
+          />
+          <Text style={styles.downloadHint}>
+            Simpan e-ticket sebagai gambar PNG ke galeri HP agar tetap siap
+            dipindai saat check-in di venue.
+          </Text>
+
+          <Button
+            title="Kembali ke Tiket Saya"
+            onPress={handleSafeBack}
+            variant="outline"
+            size="md"
+            style={styles.backActionBtn}
+          />
+        </View>
       </ScrollView>
     </View>
   );
@@ -351,224 +411,70 @@ const styles = StyleSheet.create({
   },
   navTitle: {
     fontSize: FONT_SIZE.base,
-    fontWeight: '800',
+    fontWeight: '700',
     color: COLORS.text,
+  },
+  navSpacer: {
+    width: 36,
   },
   scrollView: {
     flex: 1,
   },
   scrollContent: {
-    padding: SPACING.md,
+    paddingHorizontal: SPACING.md - 4,
+    paddingTop: SPACING.md - 4,
   },
-  ticketCard: {
-    backgroundColor: '#ffffff',
-    borderRadius: RADIUS.xxl,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    ...SHADOWS.md,
+  captureFrame: {
+    backgroundColor: COLORS.surface,
+    padding: 4,
+    borderRadius: RADIUS.xl + 4,
   },
-  ticketCardHeader: {
-    backgroundColor: COLORS.slate50,
-    padding: SPACING.lg,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.borderLight,
-  },
-  ticketTagRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: SPACING.sm,
-  },
-  verifiedTag: {
+  feedbackBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.primary,
-    paddingHorizontal: SPACING.sm + 2,
-    paddingVertical: 4,
-    borderRadius: RADIUS.full,
-  },
-  verifiedTagText: {
-    fontSize: 9,
-    fontWeight: '800',
-    color: '#ffffff',
-    letterSpacing: 0.6,
-  },
-  statusChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: RADIUS.full,
+    borderRadius: RADIUS.md,
     borderWidth: 1,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm + 2,
+    marginTop: SPACING.sm,
+    marginHorizontal: 4,
   },
-  statusChipActive: {
+  feedbackSuccess: {
     backgroundColor: COLORS.successBg,
     borderColor: COLORS.successBorder,
   },
-  statusChipUsed: {
-    backgroundColor: COLORS.slate100,
-    borderColor: COLORS.border,
-  },
-  statusChipDanger: {
+  feedbackError: {
     backgroundColor: COLORS.dangerBg,
     borderColor: COLORS.dangerBorder,
   },
-  statusChipText: {
-    fontSize: 10,
-    fontWeight: '800',
+  feedbackIcon: {
+    marginRight: SPACING.sm,
   },
-  eventTitle: {
-    fontSize: 20,
-    fontWeight: '900',
-    color: COLORS.text,
-    lineHeight: 26,
-    marginBottom: SPACING.sm,
-  },
-  categoryBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: COLORS.accentLight,
-    borderWidth: 1,
-    borderColor: '#bfdbfe',
-    paddingHorizontal: SPACING.sm + 2,
-    paddingVertical: 4,
-    borderRadius: RADIUS.full,
-  },
-  categoryBadgeText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: COLORS.accent,
-    letterSpacing: 0.5,
-  },
-  metaSection: {
-    padding: SPACING.lg,
-    gap: SPACING.md,
-  },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  metaIcon: {
-    marginRight: SPACING.md,
-  },
-  metaLabel: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: COLORS.textSubtle,
-    letterSpacing: 0.6,
-  },
-  metaVal: {
-    fontSize: FONT_SIZE.sm + 1,
-    fontWeight: '700',
-    color: COLORS.text,
-    marginTop: 2,
-  },
-  notchContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    position: 'relative',
-    height: 24,
-    backgroundColor: '#ffffff',
-  },
-  leftNotch: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: COLORS.surface,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    marginLeft: -12,
-  },
-  dashedDivider: {
+  feedbackText: {
     flex: 1,
-    height: 1,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderStyle: 'dashed',
-    marginHorizontal: 8,
+    fontSize: FONT_SIZE.xs,
+    fontWeight: '600',
+    lineHeight: 18,
   },
-  rightNotch: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: COLORS.surface,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    marginRight: -12,
+  feedbackTextSuccess: {
+    color: COLORS.success,
   },
-  qrSection: {
-    padding: SPACING.lg,
-    backgroundColor: COLORS.slate50,
-    alignItems: 'center',
+  feedbackTextError: {
+    color: COLORS.danger,
   },
-  qrHint: {
+  actionsSection: {
+    marginTop: SPACING.md,
+    paddingHorizontal: 4,
+  },
+  downloadHint: {
     fontSize: FONT_SIZE.xs,
     color: COLORS.textMuted,
-    fontWeight: '600',
     textAlign: 'center',
-    marginBottom: SPACING.md,
+    lineHeight: 17,
+    marginTop: SPACING.xs + 2,
+    paddingHorizontal: SPACING.sm,
   },
-  qrBox: {
-    padding: SPACING.md,
-    backgroundColor: '#ffffff',
-    borderRadius: RADIUS.xl,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    marginBottom: SPACING.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...SHADOWS.sm,
-  },
-  qrImage: {
-    width: 204,
-    height: 204,
-  },
-  qrFallbackBox: {
-    alignItems: 'center',
-    padding: SPACING.sm,
-  },
-  qrFallbackNote: {
-    fontSize: 10,
-    color: COLORS.textMuted,
-    marginTop: 6,
-  },
-  codeLabel: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: COLORS.textSubtle,
-    letterSpacing: 0.8,
-    marginBottom: 4,
-  },
-  codePill: {
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: RADIUS.full,
-    paddingHorizontal: SPACING.lg,
-    paddingVertical: SPACING.sm,
-    marginBottom: SPACING.md,
-    ...SHADOWS.xs,
-  },
-  codeText: {
-    fontSize: 16,
-    fontWeight: '900',
-    color: COLORS.primary,
-    letterSpacing: 1.8,
-  },
-  noticeBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.successBg,
-    borderWidth: 1,
-    borderColor: COLORS.successBorder,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm + 2,
-    borderRadius: RADIUS.md,
-    width: '100%',
-  },
-  noticeText: {
-    flex: 1,
-    fontSize: 11,
-    color: COLORS.success,
-    fontWeight: '600',
-    lineHeight: 16,
+  backActionBtn: {
+    marginTop: SPACING.md,
   },
 });

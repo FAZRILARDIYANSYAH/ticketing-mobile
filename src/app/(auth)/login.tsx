@@ -41,6 +41,8 @@ export default function LoginScreen() {
       setLoading(true);
       setError(null);
       await login({ email: email.trim(), password });
+      // Navigasi ke halaman utama ditangani oleh RootNavigator secara reaktif saat state auth aktif,
+      // namun kita juga memanggil replace di sini untuk transisi instan.
       router.replace('/(drawer)/(tabs)' as any);
     } catch (err: any) {
       setError(err.message || 'Email atau kata sandi tidak sesuai.');
